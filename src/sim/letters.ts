@@ -5,6 +5,7 @@
 import type { ContentDb, Id, Letter, LetterSeen } from '../content/types';
 import { batchNo } from '../engine/batchno';
 import { lettersOf } from '../engine/letters';
+import { firstDeliveryOf } from '../engine/first-delivery';
 import type { LetterRec, PlantState } from '../engine/types';
 import type { Thing } from './views';
 
@@ -56,7 +57,11 @@ export interface LettersView {
   mentor: number;
 }
 
-function facts(s: PlantState, r: LetterRec): LetterFacts {
+function facts(s: PlantState, l: Letter, r: LetterRec): LetterFacts {
+  if (l.shows === 'firstDelivery') {
+    const c = firstDeliveryOf(s);
+    return c ? { customer: c.party, due: c.delivery.due } : {};
+  }
   const id = r.thing;
   if (!id) return {};
   const po = s.pos[id];
@@ -104,7 +109,7 @@ export function lettersView(db: ContentDb, s: PlantState): LettersView {
       at: r.at,
       ...(r.read !== undefined ? { read: r.read } : {}),
       ...(r.end ? { end: r.end } : {}),
-      facts: facts(s, r),
+      facts: facts(s, l, r),
       ...(go ? { go } : {}),
       ...(!r.end && l.done.kind === 'seen' ? { seen: l.done.what } : {}),
       skip: !r.end && l.from === 'mentor',

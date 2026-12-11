@@ -19,6 +19,7 @@ import { DAY, daysFromCivil, HOUR, momentOf } from './core/calendar';
 import { deputyCommand } from './bosses';
 import { checkLater, commit, siteCommand, siteFree } from './build';
 import { type DocDays, liveOf } from './docs';
+import { deliveryHour, startFirstDelivery } from './first-delivery';
 import { projectCommand, projectDocs, projectDone, projectHour, recipeOf } from './project';
 import { equipCommand, pathDone, pathHour, pathMidnight, unitArrive, unitDay } from './equip';
 import { capaCommand, capaHour, capaRunCommand, classifyCommand } from './capa';
@@ -218,6 +219,7 @@ export function newPlant(base: ContentDb, o: NewPlant): PlantState {
     catchUp(db, s);
   }
   // письма сценария (Б9) — со старта игрока, после прогрева
+  startFirstDelivery(db, s);
   startLetters(db, s, today, sc.warm);
   return s;
 }
@@ -607,6 +609,7 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
       return;
     case 'scenarioStart': {
       // старт игрока в следующем сценарии кампании (Б9, шаг 4): его письма — от его даты
+      startFirstDelivery(db, s);
       startLetters(db, s, scnZero(db, s), db.scenarios[s.scenario].warm);
       notices.push({ kind: 'scenarioStart', scenario: s.scenario });
       return;
@@ -650,6 +653,7 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
       partnersHour(db, s, notices);
       // проекты «Новый продукт» (Б7д): этапы, чья работа сделана
       projectHour(db, s, notices);
+      deliveryHour(db, s, notices);
       maintStep(db, s, notices);
       mesHour(db, s);
       lineHour(db, s, notices);

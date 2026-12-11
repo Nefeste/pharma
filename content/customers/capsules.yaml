@@ -1,0 +1,9 @@
+# Вымышленный заказчик «Капсул». Только разовый договор; условия — гипотезы сценария.
+id: cus.capsules
+name: { ru: Северная линия, en: Northern Line }
+payDays: 30
+order: { days: [1], hour: 10, lead: [1, 1] }
+minShelf: 60
+demand: {}
+review: draft
+source: [gdp-eaeu, gk-rf]

@@ -1141,6 +1141,8 @@ export interface Order {
   truck?: string;
   checked?: number;
   shipment?: string;
+  /** Разовая поставка. День следующей фуры может отличаться от договорного срока. */
+  delivery?: { contract: string; pickup: number; ready?: true };
   /** крупный заказ — событие коммерции (Б6е): срок дальше, чем у заказов покупателя по дням */
   big?: true;
 }
@@ -1172,6 +1174,8 @@ export interface EditPrice {
 /** Отгруженный ящик: тара партии ГП с отрезками кодов — прослеживаемость до покупателя. */
 export interface ShippedCase {
   id: string;
+  /** Для заказа с несколькими отгрузками — какой заказ исполнил этот ящик. */
+  order?: string;
   lot: string;
   qty: number;
   codes: [number, number][];
@@ -1423,6 +1427,8 @@ export interface Contract {
   from: number;
   to: number;
   lines: ContractLine[];
+  /** Разовая поставка сценария. Указан единственный коммерческий заказ по договору. */
+  delivery?: { scenario: Id; sku: Id; cases: number; due: number; order?: string };
   closed?: true;
 }
 
@@ -2465,7 +2471,7 @@ export type Command =
    * проект «Новый продукт» (Б7д) — место директора: начать проект продукта-проекта, остановить проект, решение протокола
    * валидации — продавать ли серии валидации
    */
-  | { kind: 'project'; op: 'start'; product: Id }
+  | { kind: 'project'; op: 'start'; product: Id; by?: 'head:tech' }
   | { kind: 'project'; op: 'stop'; id: string }
   | { kind: 'project'; op: 'protocol'; id: string; sell: boolean }
   /** отменить задание на серию до комплектовки (Б6а) */
@@ -2596,7 +2602,7 @@ export type Command =
    */
   | { kind: 'site'; op: BuildOp | { op: 'done' } | { op: 'undo' } }
   /** оборудование (Б7в; src/engine/equip.ts): купить, заменить, перенести, снести, отменить заказ. Место директора */
-  | { kind: 'equip'; op: EquipOp };
+  | { kind: 'equip'; op: EquipOp; by?: 'head:tech' };
 
 /**
  * Почему стройку не приняли, кроме ошибок правки плана (Б7б): не хватит денег — сколько; отменять нечего; отмена уберёт
@@ -2883,6 +2889,8 @@ export type Notice =
   /** срок сценария прошёл (Б9): итог целей — src/engine/goals.ts */
   /** пришло письмо сценария (Б9) */
   | { kind: 'letter'; id: Id; from: Letter['from'] }
+  | { kind: 'deliveryReady'; order: string }
+  | { kind: 'deliveryDone'; order: string }
   | { kind: 'scenarioEnd' }
   /**
    * переход кампании (Б9, шаг 4): из какого сценария в какой, достроено ли крыло следующего или выданы деньги на него,

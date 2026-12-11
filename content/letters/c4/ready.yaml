@@ -1,0 +1,9 @@
+# Письмо приходит, когда из выпущенной продукции впервые зарезервировали ящики для заказа.
+id: let.c4.ready
+scenario: scn.c4
+from: customer
+n: 2
+when: { first: deliveryReady }
+shows: event
+done: { kind: delivered }
+review: draft

@@ -996,7 +996,14 @@ function convert(raw: Raw, errors: string[]): Omit<ContentDb, 'hash'> {
     // учётный период суммированного учёта (Б4б): не длиннее года (ст. 104, ч. 1), делитель года — периоды встают в год
     need(12 % s.account === 0, `${where}: учётный период ${s.account} мес. — не делитель года`);
     for (const c of s.customers) need(raw.customers[c], `${where}: нет покупателя ${c}`);
-    if (s.customers.length > 0) need(raw.plants[s.plant]?.docks.some(d => d.kind === 'out'), `${where}: покупатели есть, а рампы отгрузки в плане нет`);
+    if (s.firstDelivery) {
+      const { customer, sku } = s.firstDelivery;
+      const buyer = raw.customers[customer];
+      const item = raw.skus[sku];
+      need(buyer && Object.keys(buyer.demand).length === 0 && !s.customers.includes(customer), `${where}: разовая поставка — покупатель без обычного спроса`);
+      need(item?.launch && s.project, `${where}: разовая поставка — позиция, которую вводит проект`);
+    }
+    if (s.customers.length > 0 || s.firstDelivery) need(raw.plants[s.plant]?.docks.some(d => d.kind === 'out'), `${where}: покупатели есть, а рампы отгрузки в плане нет`);
     // задания на серию: у каждой стадии карты в плане — помещение этого типа, оборудование в нём и прибор каждого её МОК
     // (Б3в)
     const pl = raw.plants[s.plant];
@@ -1255,12 +1262,15 @@ function convert(raw: Raw, errors: string[]): Omit<ContentDb, 'hash'> {
     if (ok) need(l.shows && ok.includes(l.shows), `${where}: условие ${l.done.kind} — о вещи ${ok.join(' или ')}, письмо показывает ${l.shows ?? 'ничего'}`);
     if (l.shows === 'event') need('first' in l.when, `${where}: вещь события — только у письма первого события`);
     if (l.done.kind === 'unloaded' && l.shows === 'event') need('first' in l.when && l.when.first === 'late', `${where}: разгрузка вещи события — только у письма первой поздней поставки`);
-    if (l.done.kind === 'delivered' && l.shows === 'event') need('first' in l.when && (l.when.first === 'risk' || l.when.first === 'miss'), `${where}: заказ события — только у письма первого заказа под угрозой или срыва`);
+    if (l.done.kind === 'delivered' && l.shows === 'event') need('first' in l.when && (l.when.first === 'risk' || l.when.first === 'miss' || l.when.first === 'deliveryReady'), `${where}: заказ события — только у письма первого заказа под угрозой или срыва`);
     if ('day' in l.when && l.when.unless) {
       const u = raw.letters[l.when.unless];
       need(u && u.scenario === l.scenario && u.id !== l.id, `${where}: unless — нет письма ${l.when.unless} того же сценария`);
     }
     if (l.done.kind === 'assessed') need('first' in l.when && (l.when.first === 'deviation' || l.when.first === 'oos'), `${where}: оценка — только у письма первого отклонения`);
+    if (l.shows === 'firstDelivery' || ('first' in l.when && l.when.first === 'deliveryReady')) {
+      need(sc?.firstDelivery, `${where}: у сценария нет разовой поставки`);
+    }
     if (l.shows === 'scenarioPo' && sc) need(sc.orders?.some(o => o.at !== undefined), `${where}: у сценария нет фуры с часом`);
     if (l.from !== 'mentor') need(l.gives === undefined, `${where}: отделы передаёт только наставник`);
     letters[l.id] = { ...l, when: 'day' in l.when ? { day: l.when.day, at: Number(l.when.at.slice(0, 2)) * 3600 + Number(l.when.at.slice(3)) * 60, ...(l.when.unless ? { unless: l.when.unless } : {}) } : l.when } as Letter;

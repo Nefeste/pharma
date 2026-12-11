@@ -419,7 +419,7 @@ function contractsDay(db: ContentDb, s: PlantState, day: number) {
   const sc = db.scenarios[s.scenario];
   let use: Map<Id, number> | undefined;
   for (const c of Object.values(s.contracts)) {
-    if (c.closed || c.to >= day) continue;
+    if (c.delivery || c.closed || c.to >= day) continue;
     if (c.kind === 'supply') {
       const end = c.to;
       c.to = termOf(sc, c.to + 1);

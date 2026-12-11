@@ -295,6 +295,8 @@ export interface Scenario {
   build?: BuildPrices;
   /** покупатели сценария */
   customers: Id[];
+  /** Разовая поставка сценария, срок в сутках от старта игрока. */
+  firstDelivery?: { customer: Id; sku: Id; cases: number; days: number };
   staff: StaffRow[];
   vehicles: { type: Id; n: number }[];
   orders: StartOrder[];
@@ -1450,7 +1452,7 @@ export interface CapaAction {
 }
 
 /** Когда приходит письмо (Б9): на старте; после другого письма, когда то кончилось; в час первого события вида; в день сценария к часу (секунды от полуночи). */
-export type LetterWhen = { start: true } | { after: Id } | { first: 'deviation' | 'oos' | 'risk' | 'late' | 'miss' } | { day: number; at: number; unless?: Id };
+export type LetterWhen = { start: true } | { after: Id } | { first: 'deviation' | 'oos' | 'risk' | 'late' | 'miss' | 'deliveryReady' } | { day: number; at: number; unless?: Id };
 
 /** Чем кончается письмо: условие над записями завода; `seen` — окно открыло то, на что письмо показывает. */
 export type LetterDone =
@@ -1460,7 +1462,7 @@ export type LetterDone =
 export type LetterSeen = 'lab' | 'dossier' | 'morning' | 'goals' | 'cash' | 'card' | 'portfolio';
 
 /** На что показывает письмо — вещь, которую движок находит в час прихода. */
-export type LetterShows = 'scenarioPo' | 'poLot' | 'qaBatch' | 'playerBatch' | 'nextOrder' | 'event';
+export type LetterShows = 'scenarioPo' | 'poLot' | 'qaBatch' | 'playerBatch' | 'nextOrder' | 'firstDelivery' | 'event';
 
 /**
  * Письмо сценария (Б9; геймдизайн, §17, §26.3): от кого, номер по порядку в панели, когда приходит, чем кончается, на

@@ -6,14 +6,14 @@
 // Б.II.б.1 д)). Редакции вводит в силу проект: их дни — в состоянии (`portfolio.docs`), базу с ними собирает `liveOf`.
 // Начинает проект игрок на месте директора; этапы ведут коллеги отделов задачами.
 import { type ContentDb, DRAFT_DAY, type Id } from '../content/types';
-import { stageUnfit, unfit } from './assets';
+import { unfit } from './assets';
 import { addWorkdays, DAY, HOUR, momentOf } from './core/calendar';
 import { type DocDays, liveOf } from './docs';
 import { noteCmd, note } from './journal';
 import { placeOrder } from './mes';
 import { bookEval, livePairs, pairKey, pairValid, specPairs, STARTING } from './partners';
 import { planOf } from './plant';
-import { roomDown } from './site/down';
+import { downOf } from './site/down';
 import { LOT_FLOW, setLotStatus } from './stock';
 import { addTask } from './tasks';
 import type { Batch, Command, Notice, PlantState, Project, ProjectStage } from './types';
@@ -73,14 +73,30 @@ export function gapsOf(db: ContentDb, s: PlantState, product: Id): Gap[] {
   const r = d.recipes[recipeOf(d, product)!];
   const plant = planOf(d, s.plan).plant;
   const out: Gap[] = [];
+  const down = downOf(d, s).rooms;
+  const units = [...plant.equipment, ...plant.ipc];
   for (const st of r.stages) {
-    const rooms = plant.rooms.filter(x => x.type === st.room && !roomDown(d, s, x.id));
-    if (rooms.length === 0) {
+    const required = new Set(st.equipment);
+    for (const c of st.ipc) {
+      const inst = d.tests[c.test].inst;
+      if (inst) required.add(inst);
+    }
+    let missing: Id[] | undefined;
+    for (const room of plant.rooms) {
+      if (room.type !== st.room) continue;
+      const why = down.get(room.id);
+      // Красное замечание о недостающей единице как раз нужно показать в списке готовности.
+      if (why && !(why.code === 'red' && why.error.code === 'need')) continue;
+      const need = [...required].filter(type => !units.some(u => u.room === room.id && u.type === type && !unfit(d, s, u.id)));
+      if (why && need.length === 0) continue;
+      if (!missing || missing.length > need.length) missing = need;
+      if (missing.length === 0) break;
+    }
+    if (!missing) {
       if (!out.some(g => g.kind === 'room' && g.type === st.room)) out.push({ kind: 'room', type: st.room });
       continue;
     }
-    if (rooms.some(x => !stageUnfit(d, s, st, x.id) && st.equipment.every(t => plant.equipment.some(e => e.room === x.id && e.type === t)))) continue;
-    for (const t of st.equipment) if (!plant.equipment.some(e => e.type === t && rooms.some(x => x.id === e.room) && !unfit(d, s, e.id))) out.push({ kind: 'unit', type: t, roomType: st.room });
+    for (const type of missing) out.push({ kind: 'unit', type, roomType: st.room });
   }
   // лаборатория: под каждую методику спецификации балка и материалов с прибором — годный прибор
   const bulk = d.materials[r.bulk]?.spec;

@@ -532,6 +532,7 @@ export class Game {
     if (s.notices.some(n => n.kind === 'morning')) this.saveDue = 'auto';
     // конец срока сценария (Б9): окно целей с итогом открывается само
     if (s.notices.some(n => n.kind === 'scenarioEnd')) this.store.set({ goals: { ...this.store.get().goals, open: true } });
+    if (this.scenario.firstDelivery && s.notices.some(n => n.kind === 'deliveryDone') && !this.store.get().portfolio.open) this.actions.togglePortfolio();
     // письмо наставника, на котором встал мир (Б9): панель писем открывается сама — на этом письме
     const letter = s.notices.find(n => n.kind === 'letter' && stop(n));
     if (letter && letter.kind === 'letter') {

@@ -1,5 +1,6 @@
 // Сохранение — снимок состояния со схемой и цепочкой миграций (ADR студии 0004; docs/02-architecture.md, §13). Забытая
 // миграция стирает игру человека, поэтому каждый шаг закреплён образцом в tools/test/fixtures/.
+import { startFirstDelivery } from './first-delivery';
 import type { ContentDb, Id, Plant } from '../content/types';
 import { BOOK_HOUR as VISIT_HOUR, seedAssets } from './assets';
 import { PAID_LATER } from './bosses';
@@ -710,5 +711,7 @@ export function fromSave(db: ContentDb, json: string): PlantState {
   const plant = raw.plan as Plant | undefined;
   const rooms = raw.rooms as Record<string, Raw> | undefined;
   if (plant && rooms) for (const r of plant.rooms) rooms[r.id] ??= { id: r.id, type: r.type, status: 'clean', since: raw.t };
-  return raw as unknown as PlantState;
+  const state = raw as unknown as PlantState;
+  startFirstDelivery(db, state);
+  return state;
 }

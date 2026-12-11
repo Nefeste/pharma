@@ -6,6 +6,7 @@
 import type { ContentDb, Id } from '../content/types';
 import { batchNo } from '../engine/batchno';
 import { momentOf } from '../engine/core/calendar';
+import { firstDeliveryOf } from '../engine/first-delivery';
 import { type Gap, gapsOf, isProject, projectDocs, rampOf } from '../engine/project';
 import type { PlantState, ProjectStage } from '../engine/types';
 
@@ -57,7 +58,19 @@ export interface PortfolioRow {
   docs: { materials: number; methods: number; docs: number; launch: number };
 }
 
+export interface DeliveryRow {
+  id: string;
+  customer: Id;
+  product: Id;
+  due: number;
+  cases: number;
+  shipped: number;
+  order?: number;
+  status: 'preparing' | 'open' | 'overdue' | 'done' | 'late';
+}
+
 export interface PortfolioView {
+  delivery?: DeliveryRow;
   view: 'portfolio';
   today: number;
   /** сценарий с проектами: числа этапов */
@@ -99,9 +112,23 @@ export function projectRow(db: ContentDb, s: PlantState, id: string): ProjectRow
   };
 }
 
+function deliveryRow(db: ContentDb, s: PlantState): DeliveryRow | undefined {
+  const c = firstDeliveryOf(s);
+  if (!c) return undefined;
+  const d = c.delivery;
+  const o = d.order ? s.orders[d.order] : undefined;
+  const status = o?.status === 'shipped' ? 'done' : o?.status === 'late' ? 'late'
+    : momentOf(s.start, s.t).day > c.to ? 'overdue' : o ? 'open' : 'preparing';
+  return {
+    id: c.id, customer: c.party, product: db.skus[d.sku].product, due: d.due, cases: d.cases,
+    shipped: o?.lines[0]?.shipped ?? 0, status, ...(o ? { order: Number(o.id.slice(1)) } : {}),
+  };
+}
+
 export function portfolioView(db: ContentDb, s: PlantState): PortfolioView {
+  const delivery = deliveryRow(db, s);
   const projects = Object.values(s.portfolio?.projects ?? {});
-  const products = Object.keys(db.products).filter(id => isProject(db, s, id) || projects.some(p => p.product === id));
+  const products = Object.keys(db.products).filter(id => id === delivery?.product || isProject(db, s, id) || projects.some(p => p.product === id));
   const sc = db.scenarios[s.scenario].project;
   const rows = products.map((product): PortfolioRow => {
     const mine = projects.filter(p => p.product === product);
@@ -113,12 +140,14 @@ export function portfolioView(db: ContentDb, s: PlantState): PortfolioView {
       draft,
       ...(cur ? { project: projectRow(db, s, cur.id) } : {}),
       stopped: mine.filter(p => p.stage === 'stopped').length,
-      gaps: draft && (!cur || cur.stage === 'ready') ? gapsOf(db, s, product) : [],
+      gaps: (draft && (!cur || cur.stage === 'ready')) || (!draft && delivery?.product === product && delivery.order === undefined)
+        ? gapsOf(db, s, product) : [],
       docs: { materials: ds.materials.length, methods: ds.methods.length, docs: ds.docs.length, launch: ds.launch.length },
     };
   });
   return {
     view: 'portfolio',
+    ...(delivery ? { delivery } : {}),
     today: momentOf(s.start, s.t).day,
     ...(sc ? { terms: { method: sc.method, clean: sc.clean, protocol: sc.protocol, report: sc.report, batches: sc.batches, ramp: sc.ramp } } : {}),
     rows,

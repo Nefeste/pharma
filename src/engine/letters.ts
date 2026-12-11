@@ -8,6 +8,7 @@ import type { ContentDb, Id, Letter, LetterShows } from '../content/types';
 import { schedule } from './core/agenda';
 import { DAY } from './core/calendar';
 import { staleAsks } from './heads';
+import { firstDeliveryOf } from './first-delivery';
 import type { Command, LetterRec, Notice, PlantState } from './types';
 
 const BY_SCN = new WeakMap<ContentDb['letters'], Map<Id, Letter[]>>();
@@ -90,6 +91,8 @@ function find(s: PlantState, shows: LetterShows): string | undefined {
       return Object.values(s.batches)
         .filter(b => b.by === 'player' && b.status !== 'cancelled')
         .sort((a, b) => b.ordered - a.ordered)[0]?.id;
+    case 'firstDelivery':
+      return firstDeliveryOf(s)?.id;
     case 'nextOrder':
       return Object.values(s.orders)
         .filter(o => o.status === 'open')
@@ -177,6 +180,7 @@ function firstOf(s: PlantState, n: Notice): [Letter['when'] & { first: string },
     const d = Object.values(s.deviations).find(x => x.inv === n.id);
     return d ? [{ first: 'oos' }, d.id] : undefined;
   }
+  if (n.kind === 'deliveryReady') return [{ first: 'deliveryReady' }, n.order];
   if (n.kind === 'orderRisk') return [{ first: 'risk' }, n.order];
   if (n.kind === 'poLate') return [{ first: 'late' }, n.po];
   if (n.kind === 'lateOrder') return [{ first: 'miss' }, n.order];

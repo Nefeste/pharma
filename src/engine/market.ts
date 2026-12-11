@@ -498,6 +498,7 @@ function depart(db: ContentDb, s: PlantState, tr: Truck, notices: Notice[]) {
   s.cash.vat.out += sh.vat;
   owe(s, 'sale', sh.sum + sh.vat, dueIn(db, s, db.customers[sh.customer].payDays), sh.id);
   s.shipments[sh.id] = sh;
+  if (orders.some(o => o.delivery && o.status === 'shipped')) notices.push({ kind: 'scenarioEnd' });
   delete s.trucks[tr.id];
   stockChanged(s);
   notices.push({ kind: 'shipped', shipment: sh.id, customer: sh.customer, cases: sh.cases.length });

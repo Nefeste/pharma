@@ -3,12 +3,14 @@
 import type { ContentDb, Id } from '../content/types';
 import { lineUnfit } from './assets';
 import { commit } from './build';
+import { buildCapsuleRoom } from './capsule-wing';
 import { playerStart } from './carry';
+import { schedule } from './core/agenda';
 import { addWorkdays, DAY, daysFromCivil, HOUR, isWorkday, momentOf, workdayOnOrAfter } from './core/calendar';
 import { liveOf } from './docs';
 import { equipCommand, type EquipOp } from './equip';
 import { addDemand } from './forecast';
-import { modeOf } from './heads';
+import { modeOf, moot, propose } from './heads';
 import { TRUCK_HOUR } from './market';
 import { placeOrder as placeBatch } from './mes';
 import { ctrNo } from './partners';
@@ -43,7 +45,24 @@ export function startFirstDelivery(db: ContentDb, s: PlantState): DeliveryContra
   const id = ctrNo((s.next.ctr = (s.next.ctr ?? sc.partners.ctr - 1) + 1));
   const c: DeliveryContract = { id, party: cfg.customer, kind: 'supply', from, to, lines: [], delivery: { scenario: sc.id, sku: cfg.sku, cases: cfg.cases, due } };
   s.contracts[id] = c;
+  scheduleDeliveryEnd(s, c);
   return c;
+}
+
+/** Окончание договорного дня. Склад считает поставку в этот день своевременной. */
+export const deliveryDeadline = (c: DeliveryContract) => (Math.floor(c.delivery.due / DAY) + 1) * DAY;
+
+export function deliveryCompletedAt(s: PlantState, c: DeliveryContract): number | undefined {
+  const o = c.delivery.order ? s.orders[c.delivery.order] : undefined;
+  return o?.status === 'shipped' && o.shipment ? s.shipments[o.shipment]?.t : undefined;
+}
+
+/** При загрузке старого договора поставить конец, если он ещё впереди. */
+export function scheduleDeliveryEnd(s: PlantState, c: DeliveryContract) {
+  const end = deliveryDeadline(c);
+  if (s.t < end && deliveryCompletedAt(s, c) === undefined && !s.agenda.heap.some(x => x.t === end && x.e.kind === 'scenarioEnd')) {
+    schedule(s.agenda, end, { kind: 'scenarioEnd' });
+  }
 }
 
 function openOrder(db: ContentDb, s: PlantState, c: DeliveryContract): Order {
@@ -68,7 +87,7 @@ function openOrder(db: ContentDb, s: PlantState, c: DeliveryContract): Order {
 }
 
 /** Годный след машины в уже построенной комнате. Прибор МОК отдельного следа не требует. */
-function buyOp(db: ContentDb, s: PlantState, type: Id, room: PlantState['plan']['rooms'][number], vendor: Id): EquipOp | undefined {
+function buyOp(db: ContentDb, s: PlantState, type: Id, room: PlantState['plan']['rooms'][number], vendor: Id, plan = s.plan): EquipOp | undefined {
   const b = db.scenarios[s.scenario].build;
   if (!b) return undefined;
   if (!db.equipment[type]) return { op: 'buy', type, room: room.id, vendor };
@@ -76,17 +95,15 @@ function buyOp(db: ContentDb, s: PlantState, type: Id, room: PlantState['plan'][
   for (let z = top + 150; z < top + depth - 100; z += 100) {
     for (let x = left + 150; x < left + width - 100; x += 100) {
       const at: [number, number] = [x, z];
-      if (footError(db, s.plan, type, room.id, at, 0)) continue;
-      if (editPlan(db, b, s.plan, { op: 'unit', type, room: room.id, at, vendor }, {}).ok) return { op: 'buy', type, room: room.id, at, vendor };
+      if (footError(db, plan, type, room.id, at, 0)) continue;
+      if (editPlan(db, b, plan, { op: 'unit', type, room: room.id, at, vendor }, {}).ok) return { op: 'buy', type, room: room.id, at, vendor };
     }
   }
   return undefined;
 }
 
 /** Коллега заказывает только отсутствующую вещь. Монтаж и повторную квалификацию ведут обычные правила. */
-function orderEquipment(db: ContentDb, s: PlantState, product: Id, notices: Notice[]) {
-  const vendor = Object.values(db.vendors).find(v => v.region === 'ru')?.id;
-  if (!vendor) return;
+function orderEquipment(db: ContentDb, s: PlantState, product: Id, vendor: Id, notices: Notice[]) {
   for (const gap of gapsOf(db, s, product)) {
     if (gap.kind !== 'unit') continue;
     for (const room of s.plan.rooms) {
@@ -104,7 +121,9 @@ function orderEquipment(db: ContentDb, s: PlantState, product: Id, notices: Noti
 /** Отдельный заказ не возникает, пока действующая позиция и её квалифицированная линия не готовы. */
 export function deliveryHour(base: ContentDb, s: PlantState, notices: Notice[]) {
   const c = startFirstDelivery(base, s);
-  if (!c || c.closed) return;
+  if (!c) return;
+  const key = `delivery:${c.id}`;
+  if (c.closed) return moot(s, key);
   const db = liveOf(base, s.portfolio?.docs);
   const sku = db.skus[c.delivery.sku];
   const now = momentOf(s.start, s.t);
@@ -114,18 +133,28 @@ export function deliveryHour(base: ContentDb, s: PlantState, notices: Notice[]) 
     if (isProject(db, s, sku.product) && !Object.values(s.portfolio?.projects ?? {}).some(p => p.product === sku.product)) {
       projectCommand(db, s, { kind: 'project', op: 'start', product: sku.product, by: 'head:tech' }, notices);
     }
-    orderEquipment(db, s, sku.product, notices);
+    const vendor = Object.values(db.vendors).find(v => v.region === 'ru')?.id;
+    if (vendor) {
+      buildCapsuleRoom(db, s, notices, c.id, (plan, room) => buyOp(db, s, 'eq.encapsulator', room, vendor, plan) !== undefined);
+      orderEquipment(db, s, sku.product, vendor, notices);
+    }
   }
   if (isProject(db, s, sku.product) || sku.doc.from > now.day || gapsOf(db, s, sku.product).length > 0) return;
   if (!s.plan.lines.some(line => !roomDown(db, s, line.room) && !lineUnfit(db, s, line.id))) return;
   const o = c.delivery.order ? s.orders[c.delivery.order] : openOrder(db, s, c);
-  if (o?.status !== 'open' || !o.delivery || !workday || now.sec !== 10 * HOUR || modeOf(s, 'plan') !== 'auto') return;
+  const mode = modeOf(s, 'plan');
+  if (o?.status !== 'open' || !o.delivery || !workday || now.sec !== 10 * HOUR || mode === 'manual') return;
   // Старый товар с недостаточным остаточным сроком не заменяет новую серию под этот договор.
   const byLot = containersByLot(s);
   const fullShelf = Math.floor(db.materials[sku.fg].shelf * 36525 / 1200);
   const minLeft = Math.ceil(o.minShelf * fullShelf / 10_000);
   for (const l of Object.values(s.lots)) if (l.material === sku.fg && l.expiry - o.delivery.pickup < minLeft) byLot.delete(l.id);
-  if (positionOf(db, s, sku.id, 1, byLot).cases >= 0) return;
+  if (positionOf(db, s, sku.id, 1, byLot).cases >= 0) return moot(s, key);
   const recipe = recipeOf(db, sku.product);
-  if (recipe) placeBatch(db, s, { kind: 'order', by: 'head:plan', recipe, sku: sku.id, for: o.id }, notices);
+  if (!recipe) return;
+  const cmd = { kind: 'order' as const, recipe, sku: sku.id, for: o.id };
+  if (mode === 'advise') {
+    return propose(s, 'plan', key, cmd, { kind: 'order', recipe, sku: sku.id, notBefore: s.t, due: o.due, for: { kind: 'order', order: o.id } }, notices);
+  }
+  placeBatch(db, s, { ...cmd, by: 'head:plan' }, notices);
 }

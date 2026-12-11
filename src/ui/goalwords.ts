@@ -6,6 +6,7 @@ import { money, pctText, T } from '../i18n';
 /** Что требует цель; цель с даты — «с» этой даты (`start` — начало партии). */
 export function goalText(g: Goal, start: Ymd): string {
   const w = T.campaign.goal;
+  if (g.kind === 'firstDelivery') return w.firstDelivery(g.v);
   const what =
     g.kind === 'released' ? w.released(g.v) : g.kind === 'otif' ? w.otif(pctText(g.v)) : g.kind === 'cash' ? w.cash(money(g.v)) : g.kind === 'missDays' ? w.missDays(g.v) : g.kind === 'noRepeat' ? w.noRepeat(g.v) : w.lateDevs(g.v);
   if (g.from === undefined) return what;

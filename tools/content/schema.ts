@@ -256,6 +256,7 @@ export const scenario = z.strictObject({
    * у продукта-проекта (Б7д) все редакции-проекты — в силе с начала прогрева
    */
   campaign: z.number().int().min(1).max(8).optional(),
+  firstDelivery: z.strictObject({ customer: id, sku: id, cases: z.number().int().positive(), days: z.number().int().min(1).max(730) }).optional(),
   teaches: text.optional(),
   warm: z.number().int().min(0).max(14).default(0),
   launched: z.array(id).default([]),
@@ -1415,14 +1416,14 @@ export const letter = z
     when: z.union([
       z.strictObject({ start: z.literal(true) }),
       z.strictObject({ after: z.string() }),
-      z.strictObject({ first: z.enum(['deviation', 'oos', 'risk', 'late', 'miss']) }),
+      z.strictObject({ first: z.enum(['deviation', 'oos', 'risk', 'late', 'miss', 'deliveryReady']) }),
       z.strictObject({ day: z.number().int().min(0).max(400), at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), unless: z.string().optional() }),
     ]),
     done: z.strictObject({
       kind: z.enum(['unloaded', 'sampled', 'lotDecided', 'released', 'shipped', 'order', 'stageDone', 'packed', 'assessed', 'delivered', 'read', 'seen']),
       what: z.enum(['lab', 'dossier', 'morning', 'goals', 'cash', 'card', 'portfolio']).optional(),
     }),
-    shows: z.enum(['scenarioPo', 'poLot', 'qaBatch', 'playerBatch', 'nextOrder', 'event']).optional(),
+    shows: z.enum(['scenarioPo', 'poLot', 'qaBatch', 'playerBatch', 'nextOrder', 'firstDelivery', 'event']).optional(),
     gives: z.array(z.enum(['plan', 'mes', 'maint', 'qa', 'qc', 'supply', 'wms'])).optional(),
     review,
   })

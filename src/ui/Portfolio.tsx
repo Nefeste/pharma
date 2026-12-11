@@ -3,9 +3,10 @@
 // он ждёт; на «готовности» — чего нет заводу с переходом туда, где это делают: стройка (Б7б) и её «Оборудование» (Б7в),
 // «Контрагенты» справочника — «Одобрить пару» (Б6ж); решение протокола — продавать ли серии валидации; серии проекта с
 // номером и состоянием; «Остановить». Вид собирает поток расчёта (src/sim/portfolio.ts); слова — здесь.
-import { dayText, named, T, whenText } from '../i18n';
+import { momentOf } from '../engine/core/calendar';
+import { dateText, dayText, named, T, whenText } from '../i18n';
 import type { Gap } from '../engine/project';
-import type { PortfolioRow, ProjectRow } from '../sim/portfolio';
+import type { DeliveryRow, PortfolioRow, ProjectRow } from '../sim/portfolio';
 import { db } from './db';
 import { type Actions, holds, type Hud } from './store';
 
@@ -136,6 +137,22 @@ function Project({ p, hud, actions, mine }: { p: ProjectRow; hud: Hud; actions: 
   );
 }
 
+function Delivery({ d, hud, actions }: { d: DeliveryRow; hud: Hud; actions: Actions }) {
+  const w = T.project.delivery;
+  const order = d.order;
+  return (
+    <section className="pfrow" data-test="portfolio-delivery" data-state={d.status}>
+      <div><b>{w.title} · {d.id}</b></div>
+      <div>{named(db?.customers[d.customer]?.name, d.customer)}</div>
+      <div>{w.due(dateText(momentOf(hud.start, d.due)))} · {w.progress(d.shipped, d.cases)}</div>
+      <div>{w.status[d.status]}</div>
+      {order !== undefined ? (
+        <button type="button" className="link" onClick={() => actions.show({ kind: 'order', n: order })} data-test="portfolio-delivery-order">{w.order}</button>
+      ) : null}
+    </section>
+  );
+}
+
 export function Portfolio({ hud, actions }: { hud: Hud; actions: Actions }) {
   const v = hud.portfolio.view;
   const mine = holds(hud, 'director');
@@ -161,8 +178,9 @@ export function Portfolio({ hud, actions }: { hud: Hud; actions: Actions }) {
               {r.stopped > 0 ? <span className="muted small"> · {T.project.stopped(r.stopped)}</span> : null}
             </div>
             <div className="muted small">{T.project.docs(r.docs.materials, r.docs.methods, r.docs.docs, r.docs.launch)}</div>
+            {v.delivery?.product === r.product ? <Delivery d={v.delivery} hud={hud} actions={actions} /> : null}
             {r.project ? <Project p={r.project} hud={hud} actions={actions} mine={mine} /> : null}
-            {r.draft && (!r.project || r.project.stage === 'ready') ? <Gaps r={r} actions={actions} /> : null}
+            {(r.draft && (!r.project || r.project.stage === 'ready')) || (!r.draft && r.gaps.length > 0) ? <Gaps r={r} actions={actions} /> : null}
             {r.draft && !r.project && v.terms ? (
               <button type="button" className="on" disabled={!mine} onClick={() => actions.projectStart(r.product)} title={mine ? T.project.startHint : T.project.notDirector} data-test="portfolio-start">
                 {T.project.start}

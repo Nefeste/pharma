@@ -1478,6 +1478,7 @@ export const en: Strings = {
       'c3.oos': 'Dissolution again',
       'c3.miss': 'No ibuprofen on time',
       'c4.start': 'Preparing the capsule line',
+      'c4.ready': 'First cases ready for dispatch',
     } as Record<string, string>,
     body: {
       'c1.truck': (f: LetterWords) =>
@@ -1519,8 +1520,9 @@ export const en: Strings = {
         `Dissolution out of specification — deviation ${f.dev}. The investigation is under way; look at what the batches share: the API lot, the shift, a parameter. The lab queue and the chart are in the lab window.`,
       'c3.miss': (f: LetterWords) =>
         `Colleagues, the order due ${f.due} left late or short: ibuprofen batches are lacking. Pharmacies are waiting; the next orders follow the schedule.`,
-      'c4.start': () =>
-        'Hello. We would like your plant to make capsules. Open the Portfolio and check what you need to launch a capsule product. If you still need a line, start with the room, the capsule filler and the balance. Equipment shows your orders and the progress of qualification.',
+      'c4.start': (f: LetterWords) =>
+        `Hello. We would like your plant to make capsules. The first delivery is due ${f.due}. Open the Portfolio to check what the plant needs. If you still need a line, start with the room, the capsule filler and the balance. Equipment shows your orders and qualification progress.`,
+      'c4.ready': (f: LetterWords) => `Released cases are ready for our order due ${f.due}. The order shows what has shipped and how much is left.`,
     } as Record<string, (f: LetterWords) => string>,
   },
   campaign: {
@@ -3223,6 +3225,13 @@ export const en: Strings = {
   /** equipment (B7v): the build tool, a unit's path, the card, the meeting */
   /** the new product project (Б7д) */
   project: {
+    delivery: {
+      title: 'First delivery',
+      due: (date: string) => `Due ${date}`,
+      progress: (shipped: number, total: number) => `Shipped ${shipped} of ${total} cases`,
+      order: 'Open order',
+      status: { preparing: 'The plant is preparing the technology transfer', open: 'Order in progress', overdue: 'The order is still open past its due date', done: 'Delivery completed on time', late: 'Delivery completed late' },
+    },
     stages: {
       ready: 'plant readiness',
       methods: 'method transfer',

@@ -4,5 +4,6 @@ scenario: scn.c4
 from: customer
 n: 1
 when: { start: true }
+shows: firstDelivery
 done: { kind: seen, what: portfolio }
 review: draft

@@ -35,12 +35,18 @@ export async function c4Part({ browser, port, out, ok, fail, errors, requests, q
     await note.locator('[data-test=letter-show]').click();
     const product = page.locator('[data-test=portfolio] [data-test=portfolio-row][data-product="prd.fluconazole150"]');
     await product.waitFor();
-    if (!(await product.locator('[data-test=portfolio-gap][data-kind=unit]').innerText()).includes('Капсулирование')) {
+    const gaps = await product.locator('[data-test=portfolio-gap][data-kind=unit]').allInnerTexts();
+    if (!gaps.some(text => text.includes('Капсулирование'))) {
       throw new Error('В «Портфеле» нет названия помещения капсулирования');
+    }
+    const delivery = product.locator('[data-test=portfolio-delivery]');
+    await delivery.waitFor();
+    if (await delivery.getAttribute('data-state') !== 'preparing' || !(await delivery.innerText()).includes('Отгружено 0 из 60')) {
+      throw new Error('Первый договор не показан на старте');
     }
     await page.waitForFunction(id => window.__game.store.get().letters.view?.rows.some(r => r.id === id && r.end?.how === 'done'), letter);
     await page.screenshot({ path: join(out, 'c4-portfolio.png') });
-    ok('«Капсулы»: четвёртый сценарий, три места, пустое помещение и письмо заказчика ведёт в «Портфель»');
+    ok('«Капсулы»: четвёртый сценарий, три места, пустое помещение и письмо заказчика ведёт к первому договору в «Портфеле»');
   } catch (error) {
     fail(`«Капсулы»: ${error instanceof Error ? error.message : String(error)}`);
   } finally {

@@ -40,6 +40,7 @@ const idNum = (id: string) => Number(id.slice(1));
 const at = (s: PlantState, z: number, sec: number) => (z - daysFromCivil(s.start)) * DAY + sec;
 const today = (s: PlantState) => momentOf(s.start, s.t).day;
 const dueDay = (s: PlantState, o: Order) => momentOf(s.start, o.due).day;
+const unreserved = (o: Order, l: Order['lines'][number]) => l.cases - l.reserved - (o.delivery ? l.shipped : 0);
 const busy = (s: PlantState, uid: string) => Object.values(s.tasks).some(t => t.unit === uid);
 const pending = (s: PlantState, o: Order) => Object.values(s.tasks).some(t => t.order === o.id);
 
@@ -157,7 +158,7 @@ export function marketHour(db: ContentDb, s: PlantState, notices: Notice[]) {
     const c = db.customers[id];
     if (c.order.days.includes(now.weekday) && now.sec === c.order.hour * HOUR) placeOrder(db, s, c);
   }
-  if (now.sec === ALLOC_HOUR) allocateDay(db, s);
+  if (now.sec === ALLOC_HOUR) allocateDay(db, s, notices);
   if (now.sec === TRUCK_HOUR) trucksArrive(db, s, notices);
 }
 
@@ -199,12 +200,12 @@ function placeOrder(db: ContentDb, s: PlantState, c: Customer) {
 function ordersToday(s: PlantState): Order[] {
   const d = today(s);
   return Object.values(s.orders)
-    .filter(o => o.status === 'open' && dueDay(s, o) === d)
+    .filter(o => o.status === 'open' && (o.delivery ? !o.truck && o.delivery.pickup === d : dueDay(s, o) === d))
     .sort((a, b) => a.due - b.due || a.placed - b.placed || idNum(a.id) - idNum(b.id));
 }
 
-function allocateDay(db: ContentDb, s: PlantState) {
-  for (const o of ordersToday(s)) allocate(db, s, o);
+function allocateDay(db: ContentDb, s: PlantState, notices: Notice[]) {
+  for (const o of ordersToday(s)) allocate(db, s, o, notices);
 }
 
 /**
@@ -216,7 +217,7 @@ export function marketStep(db: ContentDb, s: PlantState, notices: Notice[]) {
   const now = momentOf(s.start, s.t);
   if (isWorkday(calOf(db, s), now.day) && now.sec >= ALLOC_HOUR && now.sec < CUTOFF_HOUR) {
     const v = s.next.stock ?? 0;
-    for (const o of ordersToday(s)) if (o.checked !== v && o.lines.some(l => l.reserved < l.cases)) allocate(db, s, o);
+    for (const o of ordersToday(s)) if (o.checked !== v && o.lines.some(l => unreserved(o, l) > 0)) allocate(db, s, o, notices);
   }
   for (const tr of Object.values(s.trucks)) {
     if (!tr.customer || !tr.docked) continue;
@@ -255,14 +256,14 @@ function crossDock(db: ContentDb, s: PlantState, tr: Truck) {
  * Паллета, все ящики которой идут в заказ, едет в экспедицию целиком; с остальных ящики снимают отбором прямо со
  * стеллажа и везут на паллету заказа в экспедиции.
  */
-function allocate(db: ContentDb, s: PlantState, o: Order) {
+function allocate(db: ContentDb, s: PlantState, o: Order, notices: Notice[]) {
   o.checked = s.next.stock ?? 0;
   const plan = planOf(db, s.plan);
   const day = today(s);
   const byLot = containersByLot(s);
   const picks = new Map<string, string[]>();
   for (const line of o.lines) {
-    let need = line.cases - line.reserved;
+    let need = unreserved(o, line);
     if (need <= 0) continue;
     const sku = db.skus[line.sku];
     // полный срок годности, дней: месяцы × 365,25 / 12
@@ -286,6 +287,10 @@ function allocate(db: ContentDb, s: PlantState, o: Order) {
       }
       if (need === 0) break;
     }
+  }
+  if (o.delivery && !o.delivery.ready && picks.size > 0) {
+    o.delivery.ready = true;
+    notices.push({ kind: 'deliveryReady', order: o.id });
   }
   const dock = plan.dock[outDock(db, s)];
   for (const [uid, cases] of picks) {
@@ -402,11 +407,12 @@ function pickTask(db: ContentDb, s: PlantState, o: Order, u: Unit, cases: string
 /** 15:00: к рампе экспедиции — фура каждого покупателя, у которого есть что грузить сегодня; пустые заказы — недопоставка. */
 function trucksArrive(db: ContentDb, s: PlantState, notices: Notice[]) {
   const orders = ordersToday(s);
-  for (const id of db.scenarios[s.scenario].customers) {
+  const buyers = new Set([...db.scenarios[s.scenario].customers, ...orders.filter(o => o.delivery).map(o => o.customer)]);
+  for (const id of buyers) {
     const mine = orders.filter(o => o.customer === id);
     if (mine.length === 0) continue;
     if (mine.every(o => o.units.length === 0 && !pending(s, o))) {
-      for (const o of mine) close(s, o, notices);
+      for (const o of mine) close(db, s, o, notices);
       continue;
     }
     const tr: Truck = { id: nextId(s, 'R'), dock: outDock(db, s), customer: id, units: [], arrived: s.t, docked: false, open: false };
@@ -475,7 +481,7 @@ function depart(db: ContentDb, s: PlantState, tr: Truck, notices: Notice[]) {
         const lot = s.lots[c.lot];
         const sku = fgSku.get(lot.material)!;
         o.lines.find(l => l.sku === sku.id)!.shipped++;
-        sh.cases.push({ id: c.id, lot: lot.id, qty: c.qty, codes: c.codes ?? [] });
+        sh.cases.push({ id: c.id, lot: lot.id, qty: c.qty, codes: c.codes ?? [], ...(o.delivery ? { order: o.id } : {}) });
         sh.sum += c.qty * sku.price;
         lot.shipped = (lot.shipped ?? 0) + c.qty;
         delete s.containers[cid];
@@ -485,7 +491,7 @@ function depart(db: ContentDb, s: PlantState, tr: Truck, notices: Notice[]) {
     o.cases = [];
     o.units = [];
     o.shipment = sh.id;
-    close(s, o, notices);
+    close(db, s, o, notices);
   }
   const pr = db.profiles[db.scenarios[s.scenario].profile];
   sh.vat = part(sh.sum, pr.vat.medicines);
@@ -499,10 +505,24 @@ function depart(db: ContentDb, s: PlantState, tr: Truck, notices: Notice[]) {
 }
 
 /** Закрыть заказ: всё отгружено в свой день — «отгружен»; всё, но позже — «опоздал»; не всё — недопоставка. */
-function close(s: PlantState, o: Order, notices: Notice[]) {
+function close(db: ContentDb, s: PlantState, o: Order, notices: Notice[]) {
   const missing = o.lines.reduce((n, l) => n + l.cases - l.shipped, 0);
-  o.status = missing > 0 ? 'short' : today(s) === dueDay(s, o) ? 'shipped' : 'late';
+  const day = today(s);
+  const due = dueDay(s, o);
   delete o.truck;
+  if (o.delivery) {
+    if (missing > 0) {
+      for (const l of o.lines) l.reserved = 0;
+      delete o.checked;
+      o.delivery.pickup = addWorkdays(calOf(db, s), day, 1);
+      if (day === due) notices.push({ kind: 'lateOrder', order: o.id, missing });
+      return;
+    }
+    o.status = day <= due ? 'shipped' : 'late';
+    const c = s.contracts[o.delivery.contract];
+    if (c) c.closed = true;
+    notices.push({ kind: 'deliveryDone', order: o.id });
+  } else o.status = missing > 0 ? 'short' : day === due ? 'shipped' : 'late';
   if (o.status !== 'shipped') notices.push({ kind: 'lateOrder', order: o.id, missing });
 }
 
@@ -551,7 +571,7 @@ export function orderRisks(db: ContentDb, s: PlantState): OrderRisk[] {
     let pending = 0;
     const short: Id[] = [];
     for (const line of o.lines) {
-      let need = line.cases - line.reserved;
+      let need = unreserved(o, line);
       if (need <= 0) continue;
       const sku = db.skus[line.sku];
       const full = Math.floor((db.materials[sku.fg].shelf * 36525) / 1200);

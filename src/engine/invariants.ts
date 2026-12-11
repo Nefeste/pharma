@@ -426,11 +426,25 @@ function market(db: ContentDb, s: PlantState, bad: string[]) {
     for (const uid of o.units) if (s.units[uid]?.order !== o.id) bad.push(`заказ ${o.id}: паллета ${uid} не его`);
   }
   const fgSku = new Map(Object.values(db.skus).map(k => [k.fg, k]));
+  const delivered = new Map<string, number>();
   for (const sh of Object.values(s.shipments)) {
     const money = sh.cases.reduce((n, x) => n + x.qty * fgSku.get(s.lots[x.lot].material)!.price, 0);
     if (money !== sh.sum) bad.push(`отгрузка ${sh.id}: сумма ${sh.sum}, а по ящикам ${money}`);
-    const lines = sh.orders.reduce((n, id) => n + s.orders[id].lines.reduce((k, l) => k + l.shipped, 0), 0);
-    if (lines !== sh.cases.length) bad.push(`отгрузка ${sh.id}: ящиков ${sh.cases.length}, а в заказах отгружено ${lines}`);
+    let boxes = 0;
+    for (const id of sh.orders) {
+      const o = s.orders[id];
+      if (o.delivery) {
+        const sent = sh.cases.filter(x => x.order === id).length;
+        delivered.set(id, (delivered.get(id) ?? 0) + sent);
+        boxes += sent;
+      } else boxes += o.lines.reduce((n, l) => n + l.shipped, 0);
+    }
+    if (boxes !== sh.cases.length) bad.push(`отгрузка ${sh.id}: ящиков ${sh.cases.length}, а в заказах отгружено ${boxes}`);
+  }
+  for (const o of Object.values(s.orders)) {
+    if (o.delivery && o.lines.reduce((n, l) => n + l.shipped, 0) !== (delivered.get(o.id) ?? 0)) {
+      bad.push(`заказ ${o.id}: отгружённое не сходится с рейсами поставки`);
+    }
   }
 }
 

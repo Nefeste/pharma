@@ -1,0 +1,8 @@
+# Первое письмо заказчика «Капсул». Письмо кончается, когда игрок открыл «Портфель».
+id: let.c4.start
+scenario: scn.c4
+from: customer
+n: 1
+when: { start: true }
+done: { kind: seen, what: portfolio }
+review: draft

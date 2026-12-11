@@ -17,7 +17,7 @@ function gapText(g: Gap): string {
     case 'room':
       return T.project.gap.room(roomName(g.type));
     case 'unit':
-      return T.project.gap.unit(cls(g.type), g.room);
+      return T.project.gap.unit(cls(g.type), roomName(g.roomType));
     case 'inst':
       return T.project.gap.inst(cls(g.type));
     case 'pair':

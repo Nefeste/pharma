@@ -1440,7 +1440,7 @@ export const en: Strings = {
     button: 'Letters',
     hint: 'Letters from your mentor and partners — newest first',
     count: (n: number) => (n > 0 ? ` · ${groupEn(n)}` : ''),
-    from: { mentor: 'Mentor', distributor: 'Distributor', supplier: 'Supplier', qa: 'QA head' } as Record<string, string>,
+    from: { mentor: 'Mentor', distributor: 'Distributor', supplier: 'Supplier', qa: 'QA head', customer: 'Customer' } as Record<string, string>,
     notice: (from: string, subject: string) => `Letter — ${from}: “${subject}”`,
     show: 'Show',
     showHint: 'Camera and card — to what the letter is about',
@@ -1477,6 +1477,7 @@ export const en: Strings = {
       'c3.start': 'Dissolution under watch',
       'c3.oos': 'Dissolution again',
       'c3.miss': 'No ibuprofen on time',
+      'c4.start': 'Preparing the capsule line',
     } as Record<string, string>,
     body: {
       'c1.truck': (f: LetterWords) =>
@@ -1518,6 +1519,8 @@ export const en: Strings = {
         `Dissolution out of specification — deviation ${f.dev}. The investigation is under way; look at what the batches share: the API lot, the shift, a parameter. The lab queue and the chart are in the lab window.`,
       'c3.miss': (f: LetterWords) =>
         `Colleagues, the order due ${f.due} left late or short: ibuprofen batches are lacking. Pharmacies are waiting; the next orders follow the schedule.`,
+      'c4.start': () =>
+        'Hello. We would like your plant to make capsules. Open the Portfolio and check what you need to launch a capsule product. If you still need a line, start with the room, the capsule filler and the balance. Equipment shows your orders and the progress of qualification.',
     } as Record<string, (f: LetterWords) => string>,
   },
   campaign: {

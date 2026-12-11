@@ -882,7 +882,18 @@ export const plant = z.strictObject({
     }),
   ),
   /** помещение — прямоугольник клеток со стенами по краю; соседние делят стену; технике туда можно; рабочая точка */
-  rooms: z.array(z.strictObject({ id: z.string(), type: z.string(), rect: cells, grade: z.enum(['D', 'cnc']), vehicles: z.boolean().default(false), at: point.optional(), floor })),
+  rooms: z.array(
+    z.strictObject({
+      id: z.string(),
+      type: z.string(),
+      rect: cells,
+      grade: z.enum(['D', 'cnc']),
+      vehicles: z.boolean().default(false),
+      at: point.optional(),
+      floor,
+      unfitted: z.literal(true).optional(),
+    }),
+  ),
   /** двери на стенах: первая клетка, сколько клеток, вдоль какой оси идёт стена, вид */
   doors: z.array(
     z.strictObject({
@@ -1399,7 +1410,7 @@ export const letter = z
   .strictObject({
     id: z.string(),
     scenario: z.string(),
-    from: z.enum(['mentor', 'distributor', 'supplier', 'qa']),
+    from: z.enum(['mentor', 'distributor', 'supplier', 'qa', 'customer']),
     n: z.number().int().min(1).max(99),
     when: z.union([
       z.strictObject({ start: z.literal(true) }),
@@ -1409,7 +1420,7 @@ export const letter = z
     ]),
     done: z.strictObject({
       kind: z.enum(['unloaded', 'sampled', 'lotDecided', 'released', 'shipped', 'order', 'stageDone', 'packed', 'assessed', 'delivered', 'read', 'seen']),
-      what: z.enum(['lab', 'dossier', 'morning', 'goals', 'cash', 'card']).optional(),
+      what: z.enum(['lab', 'dossier', 'morning', 'goals', 'cash', 'card', 'portfolio']).optional(),
     }),
     shows: z.enum(['scenarioPo', 'poLot', 'qaBatch', 'playerBatch', 'nextOrder', 'event']).optional(),
     gives: z.array(z.enum(['plan', 'mes', 'maint', 'qa', 'qc', 'supply', 'wms'])).optional(),

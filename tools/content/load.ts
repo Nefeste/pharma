@@ -132,28 +132,28 @@ function files(dir: string): string[] {
 }
 
 /**
- * Сценарий от сценария (Б9): у записи `base` — номер другого сценария; берутся его поля, свои заменяют их целиком, без
- * слияния списков и объектов; своё `null` убирает поле основы. Основа может стоять на своей основе; круга нет.
+ * Сценарий или план от записи того же вида. Поля `base` берутся целиком, свои их заменяют, а `null` удаляет поле.
+ * Основа может стоять на своей основе; цикл запрещён.
  */
-function withBase(content: string, data: unknown, rel: string, errors: string[], seen: string[] = []): unknown {
+function withBase(dir: string, prefix: string, data: unknown, rel: string, errors: string[], seen: string[] = []): unknown {
   if (!data || typeof data !== 'object' || !('base' in data)) return data;
   const { base, ...own } = data as Record<string, unknown>;
-  if (typeof base !== 'string' || !base.startsWith('scn.')) {
-    errors.push(`${rel}: base — номер сценария`);
+  if (typeof base !== 'string' || !base.startsWith(`${prefix}.`)) {
+    errors.push(`${rel}: base — идентификатор записи с префиксом ${prefix}`);
     return own;
   }
   if (seen.includes(base)) {
-    errors.push(`${rel}: base — круг сценариев ${[...seen, base].join(' → ')}`);
+    errors.push(`${rel}: base — цикл записей ${[...seen, base].join(' → ')}`);
     return own;
   }
   let parent: unknown;
   try {
-    parent = parse(readFileSync(join(content, 'scenarios', ...base.split('.').slice(1)) + '.yaml', 'utf8'));
+    parent = parse(readFileSync(join(dir, ...base.split('.').slice(1)) + '.yaml', 'utf8'));
   } catch {
-    errors.push(`${rel}: base — нет сценария ${base}`);
+    errors.push(`${rel}: base — нет записи ${base}`);
     return own;
   }
-  const from = withBase(content, parent, rel, errors, [...seen, base]) as Record<string, unknown>;
+  const from = withBase(dir, prefix, parent, rel, errors, [...seen, base]) as Record<string, unknown>;
   const out: Record<string, unknown> = { ...from };
   for (const [k, v] of Object.entries(own)) {
     if (v === null) delete out[k];
@@ -238,8 +238,7 @@ export function buildDb(content = CONTENT): Built {
         errors.push(`${rel}: YAML не читается: ${e instanceof Error ? e.message : String(e)}`);
         continue;
       }
-      // сценарий от сценария (Б9): поля сценария-основы, свои — целиком; своё `null` — поля нет
-      if (kind === 'scenarios') data = withBase(content, data, rel, errors);
+      if (kind === 'scenarios' || kind === 'plants') data = withBase(dir, prefix, data, rel, errors);
       const r = schema.safeParse(data);
       if (!r.success) {
         for (const issue of r.error.issues) errors.push(`${rel}: ${issue.path.join('.') || '(запись)'}: ${issue.message}`);
@@ -754,7 +753,7 @@ function convert(raw: Raw, errors: string[]): Omit<ContentDb, 'hash'> {
       docks: p.docks.map(d => ({ ...d, x: cm(d.x), z: cm(d.z) })),
       zones: p.zones.map(zn => ({ ...zn, rect: r4(zn.rect) })),
       racks: p.racks.map(r => ({ ...r, x: cm(r.x), z: cm(r.z) })),
-      rooms: p.rooms.map(r => ({ id: r.id, type: r.type, rect: r4(r.rect), grade: r.grade, vehicles: r.vehicles, ...(r.at ? { at: at2(r.at) } : {}), floor: r.floor })),
+      rooms: p.rooms.map(({ rect, at, ...r }) => ({ ...r, rect: r4(rect), ...(at ? { at: at2(at) } : {}) })),
       doors: p.doors.map(d => ({ cell: d.at, len: d.len, along: d.along, kind: d.kind, ...(d.materials ? { materials: true } : {}) })),
       instruments: p.instruments,
       ipc: p.ipc,

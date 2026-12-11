@@ -1,0 +1,14 @@
+# Сценарий 4 кампании «Капсулы» (Д2). Начало акта «Завод», после окончания сценария 3 (2 ноября 2029).
+# Подготовка линии до контракта и его целей. Стартовая касса, штат и клиенты — от предыдущего сценария.
+id: scn.c4
+base: scn.c3
+name: { ru: Капсулы, en: Capsules }
+campaign: 4
+teaches: { ru: 'подготовка капсульной линии', en: 'preparing a capsule line' }
+plant: plant.c4
+start: { date: 2029-11-12, hour: 7 }
+seed: 20291112
+seats: [director, production, quality]
+chronic: null
+days: null
+goals: []

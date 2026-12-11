@@ -1,7 +1,7 @@
 // Карточка вещи (docs/specs/2026-10-panels.md, 3б; docs/13-art.md, §11): одного устройства для всех — что это → состояние
 // → почему так → что можно сделать → история. Снизу экрана, как карточка выбранного в «Больнице» (её src/ui/App.tsx,
 // `card`). Вид приходит из потока расчёта (src/sim/views.ts) без истины и без слов; слова — отсюда, из src/i18n/.
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { roomLabel } from '../app/build';
 import type { PartType, Plant } from '../content/types';
 import { civilFromDays, momentOf, weekday, type Ymd } from '../engine/core/calendar';
@@ -595,6 +595,13 @@ function LineMaterials({ list }: { list: readonly LineMaterial[] }) {
  */
 export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v: CardView; start: Ymd; plant: Plant; actions: Actions; hud: Hud; beside?: boolean; over?: boolean; watch?: NowRow }) {
   const c = v.card;
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (c.kind !== 'dev' || hud.cardFocus?.section !== 'capa') return;
+    const heading = card.current?.querySelector<HTMLElement>('#card-capa');
+    heading?.scrollIntoView({ block: 'start' });
+    heading?.focus({ preventScroll: true });
+  }, [c.kind, hud.cardFocus]);
   let title: ReactNode = '';
   let body: ReactNode = null;
   switch (c.kind) {
@@ -903,7 +910,7 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
   // со слоем «Проблемы» (Б1к) — то, что не работает у вещи сейчас, теми же словами, что у значка на полу
   const andon = hud.layer === 'andon' && hud.selected ? hud.andon.view?.items.find(x => JSON.stringify(x.thing) === JSON.stringify(hud.selected)) : undefined;
   return (
-    <div className={`card panel${beside ? ' beside' : ''}${over ? ' over' : ''}`} id="card" data-test="card">
+    <div className={`card panel${beside ? ' beside' : ''}${over ? ' over' : ''}`} ref={card} id="card" data-test="card">
       <div className="cardhead">
         <b id="card-title">{title}</b>
         <button type="button" className="close" onClick={() => actions.select(undefined)} title={T.card.closeHint}>

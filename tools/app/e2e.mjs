@@ -330,7 +330,7 @@ try {
   if (only === '' || only === 'c2') await c2Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1'), long: arg('long', '') === '1' });
   if (only === '' || only === 'c3') await c3Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1'), long: arg('long', '') === '1' });
   if (only === '' || only === 'c4') await c4Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
-  if (only === '' || only === 'c5') await c5Part({ browser, port, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
+  if (only === '' || only === 'c5') await c5Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'chronicle') await chronPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'sound') await soundPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'brand') await brandPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });

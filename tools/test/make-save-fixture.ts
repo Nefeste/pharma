@@ -80,6 +80,8 @@ import { db } from '../../src/content';
 import { visitLast } from '../../src/engine/assets';
 import { DAY, daysFromCivil, HOUR, isWorkday, MIN, momentOf } from '../../src/engine/core/calendar';
 import { apply, newPlant } from '../../src/engine/engine';
+import { INSPECTION_COMMON } from '../../src/engine/inspection';
+import { areaCode, centerCode } from '../../src/engine/places';
 import { planOf } from '../../src/engine/plant';
 import { assessBlock, linkedTests } from '../../src/engine/qa';
 import { toSave } from '../../src/engine/save';
@@ -87,6 +89,20 @@ import { frozenEdge } from '../../src/engine/plan/price';
 import { pendingOf } from '../../src/engine/shifts';
 import { SCHEMA } from '../../src/engine/types';
 import { calOf } from '../../src/engine/workdays';
+
+// Схема 55 — между остановками самоинспекции. У осмотренной единицы нет действующей квалификации.
+if ((SCHEMA as number) === 55) {
+  const s = newPlant(db, { scenario: 'scn.c5' });
+  const unit = Object.values(s.assets).find(a => a.family === 'equipment' && a.recs.some(r => r.work === 'qual'))!;
+  const area = areaCode(centerCode(unit.place));
+  unit.recs = unit.recs.filter(r => r.work !== 'qual');
+  apply(db, s, { kind: 'seat', seats: ['quality'] });
+  apply(db, s, { kind: 'selfInspection', op: 'start', areas: [area, INSPECTION_COMMON] });
+  apply(db, s, { kind: 'selfInspection', op: 'visit', id: 1, area });
+  if (!s.story.inspections?.[0]?.stops[0]?.check) throw new Error('У обхода не записана первая остановка');
+  writeFileSync(new URL(`./fixtures/save-v${SCHEMA}.json`, import.meta.url), `${toSave(s)}\n`);
+  process.exit(0);
+}
 
 // с схемы 52 (Б9) — посреди обучения: сценарий 1 после прогрева, игрок — директор; письмо о фуре кончилось своим
 // условием, о карантине — пропущено, о выпуске серии пришло в свой час и открыто, склад «советует»

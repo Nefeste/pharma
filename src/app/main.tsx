@@ -186,6 +186,7 @@ const actions: Actions = {
   conclude: later('conclude'),
   pickScenario: later('pickScenario'),
   toggleGoals: later('toggleGoals'),
+  selfInspection: later('selfInspection'),
   toggleMenu: later('toggleMenu'),
   nextScenario: later('nextScenario'),
   saveGame: later('saveGame'),

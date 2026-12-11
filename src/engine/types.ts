@@ -4,12 +4,14 @@
 import type { Attr, Dept, DevClass, FcMethod, HeadId, Id, IncidentRoot, Letter, LetterSeen, OvertimeMode, Plant, SeatId, TaskKind, ZoneKind } from '../content/types';
 import type { Agenda } from './core/agenda';
 import type { EquipOp } from './equip';
+import type { SelfInspection, SelfInspectionCommand } from './inspection';
+import type { Point } from './plant';
 import type { BuildError, BuildOp } from './site/edit';
 import type { Ymd } from './core/calendar';
 import type { RngState } from './core/rng';
 
 /** Версия схемы сохранения. Изменился формат — шаг миграции (src/engine/save.ts) и образец в тестах. */
-export const SCHEMA = 54;
+export const SCHEMA = 55;
 
 // ---------------------------------------------------------------- склад
 
@@ -1073,6 +1075,7 @@ export type PlantEvent =
   | { kind: 'scenarioEnd' }
   /** старт игрока в следующем сценарии кампании (Б9, шаг 4): после межсезонья — его письма */
   | { kind: 'scenarioStart' }
+  | { kind: 'inspectionArrival'; id: number; area: string; room?: string }
   /** письмо сценария в свой день и час (Б9) */
   | { kind: 'letter'; id: Id }
   /** каждый час: начало и конец смен, задачи «не раньше» */
@@ -2211,6 +2214,7 @@ export type ChronEntry = { t: number } & (
 /** Хроника завода (Б10): записи по порядку времени — вся игра. */
 export interface StoryState {
   chronicle: ChronEntry[];
+  inspections?: SelfInspection[];
   /** переход кампании (Б9, шаг 4): из каких сценариев завод пришёл, по порядку, и мгновение последнего перехода */
   campaign?: { from: Id[]; at: number };
 }
@@ -2457,6 +2461,7 @@ export interface Tenure {
 
 /** Команда — единственный способ изменить состояние (docs/02-architecture.md, §7). */
 export type Command =
+  | SelfInspectionCommand
   /** течение времени */
   | { kind: 'advance'; seconds: number }
   /** заказ поставщику: количество — мг или шт., округляется вверх до целой тары */
@@ -2628,6 +2633,9 @@ export type Refusal =
   | 'noLetter'
   | 'letterDone'
   | 'noSkip'
+  | 'noSelfInspection'
+  | 'inspectionUnderway'
+  | 'inspectionArea'
   | 'noSupplier'
   | 'notSold'
   | 'belowMoq'
@@ -2889,6 +2897,7 @@ export type Notice =
   /** срок сценария прошёл (Б9): итог целей — src/engine/goals.ts */
   /** пришло письмо сценария (Б9) */
   | { kind: 'letter'; id: Id; from: Letter['from'] }
+  | { kind: 'inspectionWalk'; path: Point[]; seconds: number }
   | { kind: 'deliveryReady'; order: string }
   | { kind: 'deliveryDone'; order: string }
   | { kind: 'scenarioEnd' }

@@ -21,6 +21,7 @@ import { checkLater, commit, siteCommand, siteFree } from './build';
 import { type DocDays, liveOf } from './docs';
 import { deliveryHour, startFirstDelivery } from './first-delivery';
 import { goalSpan } from './goals';
+import { inspectionArrival, selfInspectionCommand } from './inspection';
 import { projectCommand, projectDocs, projectDone, projectHour, recipeOf } from './project';
 import { equipCommand, pathDone, pathHour, pathMidnight, unitArrive, unitDay } from './equip';
 import { capaCommand, capaHour, capaRunCommand, classifyCommand } from './capa';
@@ -247,7 +248,7 @@ export function apply(db: ContentDb, s: PlantState, cmd: Command, more?: More): 
   const live = liveOf(db, s.portfolio?.docs);
   const out = command(live, s, cmd, more);
   // хроника (Б10): извещения команды; у «прожить» они — извещения событий, их хроника уже записала в `catchUp`
-  if (cmd.kind !== 'advance') chronicleStep(live, s, out, 0);
+  if (cmd.kind !== 'advance' && cmd.kind !== 'selfInspection') chronicleStep(live, s, out, 0);
   // письма (Б9): команда могла выполнить условие письма — задание на серию игрока
   if (s.heads.letters) lettersStep(live, s, out, 0);
   return before.length > 0 ? [...before, ...out] : out;
@@ -350,6 +351,15 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
     case 'letter': {
       const notices: Notice[] = [];
       letterCommand(db, s, cmd, notices);
+      return notices;
+    }
+    case 'selfInspection': {
+      const notices: Notice[] = [];
+      const at = selfInspectionCommand(db, s, cmd, notices);
+      if (at !== undefined) {
+        s.until = at;
+        notices.push(...catchUp(db, s));
+      }
       return notices;
     }
     case 'next': {
@@ -602,6 +612,9 @@ export function catchUp(db: ContentDb, s: PlantState, more?: More): Notice[] {
 
 function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[]) {
   switch (ev.kind) {
+    case 'inspectionArrival':
+      inspectionArrival(db, s, ev);
+      return;
     case 'letter':
       letterDue(db, s, ev.id, notices);
       break;

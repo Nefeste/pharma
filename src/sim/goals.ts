@@ -9,6 +9,7 @@ import { inspectionView } from './inspection';
 
 export interface GoalsQuery {
   view: 'goals';
+  inspectionJournal?: boolean;
 }
 
 export interface GoalsView {
@@ -23,10 +24,10 @@ export interface GoalsView {
   next?: { id: string; block?: string };
 }
 
-export function goalsView(db: ContentDb, s: PlantState): GoalsView {
+export function goalsView(db: ContentDb, s: PlantState, inspectionJournal?: boolean): GoalsView {
   const { from, to } = goalSpan(db, s);
   const nx = nextScenario(db, s.scenario);
   const block = nx ? carryBlock(db, s) : undefined;
-  const inspection = inspectionView(db, s);
+  const inspection = inspectionView(db, s, inspectionJournal);
   return { view: 'goals', ...goalsNow(db, s), from, ...(to !== undefined ? { to } : {}), ...(nx ? { next: { id: nx.id, ...(block ? { block } : {}) } } : {}), ...(inspection ? { inspection } : {}) };
 }

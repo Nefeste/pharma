@@ -2,17 +2,19 @@
 import { describe, expect, test } from 'bun:test';
 import { db } from '../../src/content';
 import type { ContentDb } from '../../src/content/types';
-import { DAY, HOUR } from '../../src/engine/core/calendar';
+import { playerStart } from '../../src/engine/carry';
+import { civilFromDays, DAY, daysFromCivil, HOUR } from '../../src/engine/core/calendar';
 import { liveOf } from '../../src/engine/docs';
 import { apply, newPlant } from '../../src/engine/engine';
-import { firstDeliveryOf } from '../../src/engine/first-delivery';
+import { deliveryDeadline, firstDeliveryOf } from '../../src/engine/first-delivery';
+import { goalsNow } from '../../src/engine/goals';
 import { check } from '../../src/engine/invariants';
 import { mrpPlan } from '../../src/engine/plan/mrp';
 import { planOf } from '../../src/engine/plant';
 import { gapsOf } from '../../src/engine/project';
 import { fromSave, toSave } from '../../src/engine/save';
 import { createLot, findSlot } from '../../src/engine/stock';
-import type { PlantState } from '../../src/engine/types';
+import type { Notice, PlantState } from '../../src/engine/types';
 import { lettersView } from '../../src/sim/letters';
 import { portfolioView } from '../../src/sim/portfolio';
 
@@ -54,9 +56,11 @@ function cases(d: ContentDb, s: PlantState, n: number, circulation: boolean) {
 
 function until(d: ContentDb, s: PlantState, met: () => boolean, days = 7) {
   const end = s.t + days * DAY;
-  while (!met() && s.t < end) apply(d, s, { kind: 'advance', seconds: HOUR });
+  const notes: Notice[] = [];
+  while (!met() && s.t < end) notes.push(...apply(d, s, { kind: 'advance', seconds: HOUR }));
   expect(met()).toBe(true);
   expect(check(d, s)).toEqual([]);
+  return notes;
 }
 
 describe('первый договор «Капсул»', () => {
@@ -100,6 +104,38 @@ describe('первый договор «Капсул»', () => {
     expect(gapsOf(d, s, FLU)).toContainEqual({ kind: 'unit', type: 'inst.balance', roomType: 'capsulation' });
   });
 
+  test('на посту производства коллега пристраивает капсульную комнату, сохраняя постройку игрока и одну смету', () => {
+    const d = base(false);
+    const c3 = d.scenarios['scn.c3'];
+    const start = { date: civilFromDays(daysFromCivil(c4.start.date) - 2), hour: c4.start.hour };
+    const short = { ...d, scenarios: { ...d.scenarios, [c3.id]: { ...c3, start, days: DAY, warm: 0 } } };
+    let s = newPlant(short, { scenario: c3.id, seed: 1 });
+    apply(short, s, { kind: 'seat', seats: ['director'] });
+    expect(apply(short, s, { kind: 'site', op: { op: 'hull', rect: [59, 12, 12, 10] } })).toContainEqual(expect.objectContaining({ kind: 'site', ok: true }));
+    expect(apply(short, s, { kind: 'site', op: { op: 'room', type: 'corridor.clean', rect: [59, 12, 12, 10], grade: 'D' } })).toContainEqual(expect.objectContaining({ kind: 'site', ok: true }));
+    apply(short, s, { kind: 'site', op: { op: 'door', cell: [62, 12], len: 2, along: 'x', kind: 'double' } });
+    apply(short, s, { kind: 'site', op: { op: 'done' } });
+    const occupied = s.plan.rooms.find(r => r.id === 'corridor.clean-1')!;
+    expect(occupied).toBeDefined();
+    apply(short, s, { kind: 'advance', seconds: DAY });
+    expect(apply(short, s, { kind: 'next' })).toContainEqual(expect.objectContaining({ kind: 'carried', to: SC, built: false, paid: expect.any(Number) }));
+    expect(s.plan.rooms.some(r => r.type === 'capsulation')).toBe(false);
+    apply(short, s, { kind: 'advance', seconds: playerStart(short, s) - s.t });
+    apply(short, s, { kind: 'seat', seats: ['production'] });
+    const before = s.cash.ledger.length;
+    until(short, s, () => s.plan.rooms.some(r => r.type === 'capsulation'));
+    const room = s.plan.rooms.find(r => r.type === 'capsulation')!.id;
+    const built = portfolioView(short, s).delivery?.build!;
+    expect(built).toBeDefined();
+    expect(s.plan.rooms.find(r => r.id === occupied.id)).toEqual(occupied);
+    expect(s.cash.ledger.slice(before).filter(e => e.item === 'build').reduce((sum, e) => sum - e.sum, 0)).toBe(built.cost);
+    s = fromSave(short, toSave(s));
+    until(short, s, () => s.plan.ipc.some(i => i.room === room && i.type === 'inst.balance'));
+    expect(s.plan.rooms.filter(r => r.type === 'capsulation')).toHaveLength(1);
+    expect(s.plan.equipment.filter(e => e.room === room && e.type === 'eq.encapsulator')).toHaveLength(1);
+    expect(portfolioView(short, s).delivery?.build).toEqual(built);
+  }, 60_000);
+
   test('потребность в кукурузном крахмале заказывают напрямую, хотя в таблетках он аналог', () => {
     const d = base(true);
     const s = director(d);
@@ -109,6 +145,20 @@ describe('первый договор «Капсул»', () => {
     apply(d, s, { kind: 'order', recipe, by: 'project' });
     const p = mrpPlan(liveOf(d, s.portfolio?.docs), s);
     expect(p.planned.some(o => o.material === maize && o.qty > 0)).toBe(true);
+  });
+
+  test('на посту производства планирование предлагает серию именно под договор и ждёт решения игрока', () => {
+    const d = base(true);
+    const s = newPlant(d, { scenario: SC });
+    apply(d, s, { kind: 'seat', seats: ['production'] });
+    const contract = firstDeliveryOf(s)!;
+    const key = `delivery:${contract.id}`;
+    until(d, s, () => s.heads.open[key] !== undefined);
+    const order = contract.delivery.order;
+    const hasBatch = () => Object.values(s.batches).some(b => b.for?.kind === 'order' && b.for.order === order);
+    expect(hasBatch()).toBe(false);
+    apply(d, s, { kind: 'accept', n: s.heads.open[key] });
+    expect(hasBatch()).toBe(true);
   });
 
   test('два рейса, та же запись заказа после загрузки, только товар в обороте; досрочная полная поставка засчитана', () => {
@@ -124,27 +174,38 @@ describe('первый договор «Капсул»', () => {
     expect(order().status).toBe('open');
     expect(Object.values(s.shipments).flatMap(sh => sh.cases.map(c => c.lot))).toEqual([valid, valid]);
     expect(portfolioView(d, s).delivery).toMatchObject({ status: 'open', shipped: 2, cases: 4 });
+    expect(goalsNow(d, s)).toMatchObject({ ended: false, goals: [{ v: 2, met: false }] });
     expect(lettersView(d, s).rows.find(r => r.id === 'let.c4.ready')?.go).toEqual({ thing: { kind: 'order', n: Number(id.slice(1)) } });
     s = fromSave(d, toSave(s));
     expect(record().delivery.order).toBe(id);
     s.lots[held].circulation = s.t;
-    until(d, s, () => order().status === 'shipped');
+    const notes = until(d, s, () => order().status === 'shipped');
     expect(Object.values(s.orders)).toHaveLength(1);
     expect(Object.values(s.shipments).map(sh => sh.orders)).toEqual([[id], [id]]);
     expect(record().closed).toBe(true);
     expect(portfolioView(d, s).delivery).toMatchObject({ status: 'done', shipped: 4 });
+    const result = goalsNow(d, s);
+    expect(result).toMatchObject({ ended: true, goals: [{ v: 4, met: true }] });
+    expect(notes.filter(n => n.kind === 'scenarioEnd')).toHaveLength(1);
+    expect(apply(d, s, { kind: 'advance', seconds: deliveryDeadline(record()) - s.t + HOUR }).some(n => n.kind === 'scenarioEnd')).toBe(false);
+    expect(goalsNow(d, fromSave(d, toSave(s)))).toEqual(result);
   }, 60_000);
 
   test('после срока очередь сохраняет остаток, результат отмечает позднюю полную поставку', () => {
     const d = base(true);
     const s = director(d);
     const contract = firstDeliveryOf(s)!;
-    until(d, s, () => s.t > contract.delivery.due + DAY);
+    const notes = until(d, s, () => s.t >= deliveryDeadline(contract));
     const order = s.orders[contract.delivery.order!];
     expect(order.status).toBe('open');
     expect(portfolioView(d, s).delivery).toMatchObject({ status: 'overdue', shipped: 0 });
+    expect(notes.filter(n => n.kind === 'scenarioEnd')).toHaveLength(1);
+    const result = goalsNow(d, s);
+    expect(result).toMatchObject({ ended: true, goals: [{ v: 0, met: false }] });
     cases(d, s, 4, true);
-    until(d, s, () => order.status === 'late');
+    const late = until(d, s, () => order.status === 'late');
     expect(portfolioView(d, s).delivery).toMatchObject({ status: 'late', shipped: 4 });
+    expect(late.some(n => n.kind === 'scenarioEnd')).toBe(false);
+    expect(goalsNow(d, fromSave(d, toSave(s)))).toEqual(result);
   }, 60_000);
 });

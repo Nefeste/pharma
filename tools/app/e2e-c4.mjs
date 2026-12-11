@@ -46,7 +46,13 @@ export async function c4Part({ browser, port, out, ok, fail, errors, requests, q
     }
     await page.waitForFunction(id => window.__game.store.get().letters.view?.rows.some(r => r.id === id && r.end?.how === 'done'), letter);
     await page.screenshot({ path: join(out, 'c4-portfolio.png') });
-    ok('«Капсулы»: четвёртый сценарий, три места, пустое помещение и письмо заказчика ведёт к первому договору в «Портфеле»');
+    await page.locator('[data-test=goals-open]').click();
+    const goal = page.locator('[data-test=goals] [data-test=goal-row]');
+    await goal.waitFor();
+    if (await goal.getAttribute('data-met') !== '0' || !(await goal.innerText()).includes('60 ящиков')) {
+      throw new Error('В целях сценария нет поставки 60 ящиков по первому договору');
+    }
+    ok('«Капсулы»: три места, письмо заказчика, договор в «Портфеле» и цель по первой поставке');
   } catch (error) {
     fail(`«Капсулы»: ${error instanceof Error ? error.message : String(error)}`);
   } finally {

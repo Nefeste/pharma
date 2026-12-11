@@ -7,13 +7,16 @@ import { DAY, HOUR } from './core/calendar';
 import { decidedAt, kpiPick, sincePeriod } from './kpi';
 import { scnZero } from './carry';
 import { sameDev } from './devclass';
+import { deliveryCompletedAt, deliveryDeadline, firstDeliveryOf } from './first-delivery';
 import type { PlantState } from './types';
 
 /** Мгновение старта игрока и конца сценария; конца нет — сценарий без срока. */
-export function goalSpan(db: ContentDb, s: Pick<PlantState, 'scenario' | 'start'>): { from: number; to?: number } {
+export function goalSpan(db: ContentDb, s: PlantState): { from: number; to?: number } {
   const sc = db.scenarios[s.scenario];
   // сутки сценария — от его даты (Б9, шаг 4): у завода из прежнего сценария кампании она позже первой даты завода
   const from = scnZero(db, s) + sc.start.hour * HOUR + sc.warm;
+  const delivery = sc.firstDelivery ? firstDeliveryOf(s) : undefined;
+  if (delivery) return { from, to: deliveryCompletedAt(s, delivery) ?? deliveryDeadline(delivery) };
   return sc.days !== undefined ? { from, to: from + sc.days } : { from };
 }
 
@@ -37,6 +40,16 @@ export function goalValue(db: ContentDb, s: PlantState, g: Goal): number | undef
       return missDays(s, from, until);
     case 'noRepeat':
       return noRepeat(s, from, until);
+    case 'firstDelivery': {
+      const c = firstDeliveryOf(s);
+      const order = c?.delivery.order;
+      if (!order) return 0;
+      const end = Math.min(until, deliveryDeadline(c) - 1);
+      return Object.values(s.shipments).reduce((n, sh) => {
+        if (sh.t < from || sh.t > end || !sh.orders.includes(order)) return n;
+        return n + sh.cases.filter(k => k.order === order).length;
+      }, 0);
+    }
   }
 }
 
@@ -92,8 +105,9 @@ export function goalMet(g: Goal, v: number | undefined): boolean {
 export function goalsNow(db: ContentDb, s: PlantState): { goals: { goal: Goal; v?: number; met: boolean }[]; ended: boolean } {
   const sc = db.scenarios[s.scenario];
   const { to } = goalSpan(db, s);
+  const goals: Goal[] = sc.firstDelivery ? [...sc.goals, { kind: 'firstDelivery', v: firstDeliveryOf(s)?.delivery.cases ?? sc.firstDelivery.cases }] : sc.goals;
   return {
-    goals: sc.goals.map(goal => {
+    goals: goals.map(goal => {
       const v = goalValue(db, s, goal);
       return { goal, ...(v !== undefined ? { v } : {}), met: goalMet(goal, v) };
     }),

@@ -532,7 +532,7 @@ export class Game {
     if (s.notices.some(n => n.kind === 'morning')) this.saveDue = 'auto';
     // конец срока сценария (Б9): окно целей с итогом открывается само
     if (s.notices.some(n => n.kind === 'scenarioEnd')) this.store.set({ goals: { ...this.store.get().goals, open: true } });
-    if (this.scenario.firstDelivery && s.notices.some(n => n.kind === 'deliveryDone') && !this.store.get().portfolio.open) this.actions.togglePortfolio();
+    else if (this.scenario.firstDelivery && s.notices.some(n => n.kind === 'deliveryDone') && !this.store.get().portfolio.open) this.actions.togglePortfolio();
     // письмо наставника, на котором встал мир (Б9): панель писем открывается сама — на этом письме
     const letter = s.notices.find(n => n.kind === 'letter' && stop(n));
     if (letter && letter.kind === 'letter') {
@@ -1927,7 +1927,7 @@ export class Game {
     const st = h.stock;
     const list: ViewQuery[] = [{ id: 'top', view: 'top' }];
     // цели сценария (Б9) — всегда, если они у сценария есть: полоса целей вверху
-    if (this.scenario.goals.length > 0) list.push({ id: 'goals', view: 'goals' });
+    if (this.scenario.goals.length > 0 || this.scenario.firstDelivery) list.push({ id: 'goals', view: 'goals' });
     // письма сценария (Б9) — всегда, если они у сценария есть: значок писем вверху
     if (lettersOf(this.db, this.scenario.id).length > 0) list.push({ id: 'letters', view: 'letters' });
     // хроника завода (Б10) — пока панель открыта: глава её масштаба

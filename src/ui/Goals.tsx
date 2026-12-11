@@ -9,6 +9,8 @@ import type { Actions, Hud } from './store';
 export function Goals({ hud, actions }: { hud: Hud; actions: Actions }) {
   const v = hud.goals.view;
   if (!v) return null;
+  const delivery = v.goals.find(g => g.goal.kind === 'firstDelivery');
+  const deadline = v.to !== undefined ? v.to - (delivery && !v.ended ? 1 : 0) : undefined;
   const rows = (top: boolean) =>
     v.goals
       .filter(g => !!g.goal.top === top)
@@ -23,7 +25,7 @@ export function Goals({ hud, actions }: { hud: Hud; actions: Actions }) {
     <div className="goals panel" role="dialog" aria-labelledby="goals-title" data-test="goals">
       <div className="phead">
         <b id="goals-title">{v.ended ? T.campaign.result : T.campaign.goals}</b>
-        <span className="muted">{v.ended ? T.campaign.ended : v.to !== undefined ? T.campaign.left(dateText(momentOf(hud.start, v.to))) : ''}</span>
+        <span className="muted">{v.ended ? delivery?.met ? T.project.delivery.status.done : T.campaign.ended : deadline !== undefined ? T.campaign.left(dateText(momentOf(hud.start, deadline))) : ''}</span>
         <button type="button" className="close" onClick={() => actions.toggleGoals()} title={T.card.closeHint}>
           ✕
         </button>

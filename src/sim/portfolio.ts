@@ -66,6 +66,7 @@ export interface DeliveryRow {
   cases: number;
   shipped: number;
   order?: number;
+  build?: { at: number; cost: number };
   status: 'preparing' | 'open' | 'overdue' | 'done' | 'late';
 }
 
@@ -119,9 +120,12 @@ function deliveryRow(db: ContentDb, s: PlantState): DeliveryRow | undefined {
   const o = d.order ? s.orders[d.order] : undefined;
   const status = o?.status === 'shipped' ? 'done' : o?.status === 'late' ? 'late'
     : momentOf(s.start, s.t).day > c.to ? 'overdue' : o ? 'open' : 'preparing';
+  const works = s.cash.ledger.filter(e => e.item === 'build' && e.ref === c.id);
+  const at = works.at(-1)?.t;
+  const build = at !== undefined ? { at, cost: -works.filter(e => e.t === at).reduce((sum, e) => sum + e.sum, 0) } : undefined;
   return {
     id: c.id, customer: c.party, product: db.skus[d.sku].product, due: d.due, cases: d.cases,
-    shipped: o?.lines[0]?.shipped ?? 0, status, ...(o ? { order: Number(o.id.slice(1)) } : {}),
+    shipped: o?.lines[0]?.shipped ?? 0, status, ...(o ? { order: Number(o.id.slice(1)) } : {}), ...(build ? { build } : {}),
   };
 }
 

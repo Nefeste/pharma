@@ -25,6 +25,13 @@ const no = (op: string, error: BuildError | SiteRefusal): Notice => ({ kind: 'si
 /** НДС стройки — общая ставка профиля, как у работ подрядчика. */
 const rateOf = (db: ContentDb, s: PlantState) => db.profiles[db.scenarios[s.scenario].profile].vat.general;
 
+/** Полный платёж за правку с НДС, в том числе в смете коллеги. */
+export function sitePayment(db: ContentDb, s: PlantState, cost: number, refund = 0) {
+  const rate = rateOf(db, s);
+  const vat = part(cost, rate) - part(refund, rate);
+  return { vat, paid: cost - refund + vat };
+}
+
 /**
  * Чем занята вещь плана — её снос ждёт, пока освободится: помещение — серией, паллетой или задачей; зона и ряд стеллажа —
  * паллетой, местом под паллету или задачей. Свободна — `undefined`.
@@ -125,7 +132,7 @@ function pay(s: PlantState, st: BuildState, paid: number, vat: number, ref: stri
  * Команда стройки: правка — новый план, деньги и шаг отмены, или отказ с причиной, и тогда ничего не меняется; снос
  * занятого — пометка «сносится»; «Готово» открывает перестраиваемое помещение; отмена — последний шаг назад.
  */
-export function siteCommand(db: ContentDb, s: PlantState, cmd: Extract<Command, { kind: 'site' }>, notices: Notice[]) {
+export function siteCommand(db: ContentDb, s: PlantState, cmd: Extract<Command, { kind: 'site' }>, notices: Notice[], cashRef?: string) {
   const op = cmd.op;
   const b = db.scenarios[s.scenario].build;
   if (!b) return void notices.push(no(op.op, { code: 'noBuild' }));
@@ -156,9 +163,7 @@ export function siteCommand(db: ContentDb, s: PlantState, cmd: Extract<Command, 
     checkLater(s, b);
     return void notices.push({ kind: 'site', op: op.op, ok: true, cost: 0, thing: op.id, later: true });
   }
-  const rate = rateOf(db, s);
-  const vat = part(r.cost, rate) - part(r.refund, rate);
-  const paid = r.cost - r.refund + vat;
+  const { paid, vat } = sitePayment(db, s, r.cost, r.refund);
   // касса: трата не уведёт её ниже предела кредитной линии
   const floor = -db.scenarios[s.scenario].credit.limit;
   if (paid > 0 && s.cash.balance - paid < floor) return void notices.push(no(op.op, { code: 'money', need: paid - (s.cash.balance - floor) }));
@@ -170,7 +175,7 @@ export function siteCommand(db: ContentDb, s: PlantState, cmd: Extract<Command, 
   else if (st.editing !== undefined && !r.plan.rooms.some(x => x.id === st.editing)) delete st.editing;
   forgetDown(st);
   commit(db, s, r.plan);
-  pay(s, st, paid, vat, r.thing);
+  pay(s, st, paid, vat, cashRef ?? r.thing);
   notices.push({ kind: 'site', op: op.op, ok: true, cost: paid, thing: r.thing });
 }
 

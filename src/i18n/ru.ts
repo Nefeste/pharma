@@ -1649,6 +1649,7 @@ export const ru = {
       noRepeat: (v: number) => `причина найдена: после CAPA, проверенной «эффективна», повтора нет ${groupRu(v)} сут.`,
       lateDevs: (v: number) => (v === 0 ? 'ни одного отклонения с прошедшим сроком' : `отклонений с прошедшим сроком — не больше ${groupRu(v)}`),
       missDays: (v: number) => (v === 0 ? 'ни одного дня срыва заказов' : `дней срыва заказов — не больше ${groupRu(v)}`),
+      firstDelivery: (v: number) => `отгрузить в срок ${groupRu(v)} ${pluralRu(v, 'ящик', 'ящика', 'ящиков')} по первому договору`,
       since: (date: string, what: string) => `с ${date}: ${what}`,
     },
     now: (v: string) => `сейчас ${v}`,
@@ -3385,6 +3386,7 @@ export const ru = {
       due: (date: string) => `Срок — ${date}`,
       progress: (shipped: number, total: number) => `Отгружено ${shipped} из ${total} ящиков`,
       order: 'Открыть заказ',
+      built: (date: string, cost: string) => `Коллега достроил помещение капсулирования ${date}. Стройка обошлась в ${cost}.`,
       status: { preparing: 'Завод готовится к переносу технологии', open: 'Заказ в работе', overdue: 'Срок прошёл, заказ ещё в работе', done: 'Поставка выполнена в срок', late: 'Поставка выполнена с опозданием' },
     },
     stages: {

@@ -1545,6 +1545,7 @@ export const en: Strings = {
       noRepeat: (v: number) => `the cause found: no repeat for ${v} days after a CAPA checked effective`,
       lateDevs: (v: number) => (v === 0 ? 'no deviation past its term' : `deviations past their term — at most ${v}`),
       missDays: (v: number) => (v === 0 ? 'not a single day of missed orders' : `days of missed orders — at most ${v}`),
+      firstDelivery: (v: number) => `ship ${v} ${v === 1 ? 'case' : 'cases'} under the first contract on time`,
       since: (date: string, what: string) => `from ${date}: ${what}`,
     },
     now: (v: string) => `now ${v}`,
@@ -3230,6 +3231,7 @@ export const en: Strings = {
       due: (date: string) => `Due ${date}`,
       progress: (shipped: number, total: number) => `Shipped ${shipped} of ${total} cases`,
       order: 'Open order',
+      built: (date: string, cost: string) => `Your colleague completed the capsule room on ${date}. Construction cost ${cost}.`,
       status: { preparing: 'The plant is preparing the technology transfer', open: 'Order in progress', overdue: 'The order is still open past its due date', done: 'Delivery completed on time', late: 'Delivery completed late' },
     },
     stages: {

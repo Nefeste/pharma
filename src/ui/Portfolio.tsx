@@ -4,7 +4,7 @@
 // «Контрагенты» справочника — «Одобрить пару» (Б6ж); решение протокола — продавать ли серии валидации; серии проекта с
 // номером и состоянием; «Остановить». Вид собирает поток расчёта (src/sim/portfolio.ts); слова — здесь.
 import { momentOf } from '../engine/core/calendar';
-import { dateText, dayText, named, T, whenText } from '../i18n';
+import { dateText, dayText, money, named, T, whenText } from '../i18n';
 import type { Gap } from '../engine/project';
 import type { DeliveryRow, PortfolioRow, ProjectRow } from '../sim/portfolio';
 import { db } from './db';
@@ -146,6 +146,7 @@ function Delivery({ d, hud, actions }: { d: DeliveryRow; hud: Hud; actions: Acti
       <div>{named(db?.customers[d.customer]?.name, d.customer)}</div>
       <div>{w.due(dateText(momentOf(hud.start, d.due)))} · {w.progress(d.shipped, d.cases)}</div>
       <div>{w.status[d.status]}</div>
+      {d.build ? <div data-test="portfolio-delivery-build">{w.built(dateText(momentOf(hud.start, d.build.at)), money(d.build.cost))}</div> : null}
       {order !== undefined ? (
         <button type="button" className="link" onClick={() => actions.show({ kind: 'order', n: order })} data-test="portfolio-delivery-order">{w.order}</button>
       ) : null}

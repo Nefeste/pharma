@@ -1,6 +1,6 @@
 // Д2, шаг 1. Кампания → «Капсулы» → выбор места → письмо заказчика → «Портфель».
 import { join } from 'node:path';
-import { openGame } from './e2e-build.mjs';
+import { openGame, steps } from './e2e-build.mjs';
 
 export async function c4Part({ browser, port, out, ok, fail, errors, requests, q }) {
   const { ctx, page } = await openGame({ browser, port, errors, requests, q, scn: null });
@@ -8,9 +8,12 @@ export async function c4Part({ browser, port, out, ok, fail, errors, requests, q
   try {
     const cards = page.locator('[data-test=campaign-tile]');
     const card = cards.nth(3);
-    if (await card.getAttribute('data-scenario') !== 'scn.c4' || !(await card.innerText()).includes('Капсулы')) {
+    await card.waitFor({ timeout: 60_000 });
+    const intro = await card.innerText();
+    if (await card.getAttribute('data-scenario') !== 'scn.c4' || !intro.includes('Капсулы')) {
       throw new Error('«Капсулы» не на четвёртом месте в кампании');
     }
+    if (!intro.includes('60 ящиков') || !intro.includes('OEE')) throw new Error('На карточке кампании нет условий первой поставки');
     await page.screenshot({ path: join(out, 'c4-campaign.png') });
     await card.locator('[data-test=campaign-start]').click();
     await page.waitForSelector('[data-test=seats-take]');
@@ -46,13 +49,23 @@ export async function c4Part({ browser, port, out, ok, fail, errors, requests, q
     }
     await page.waitForFunction(id => window.__game.store.get().letters.view?.rows.some(r => r.id === id && r.end?.how === 'done'), letter);
     await page.screenshot({ path: join(out, 'c4-portfolio.png') });
-    await page.locator('[data-test=goals-open]').click();
-    const goal = page.locator('[data-test=goals] [data-test=goal-row]');
+    await delivery.locator('[data-test=portfolio-delivery-goals]').click();
+    const goal = page.locator('[data-test=goals] [data-goal=firstDelivery]');
     await goal.waitFor();
     if (await goal.getAttribute('data-met') !== '0' || !(await goal.innerText()).includes('60 ящиков')) {
       throw new Error('В целях сценария нет поставки 60 ящиков по первому договору');
     }
-    ok('«Капсулы»: три места, письмо заказчика, договор в «Портфеле» и цель по первой поставке');
+    const oee = page.locator('[data-test=goals] [data-goal=capsuleOee]');
+    if (!(await oee.innerText()).includes('Нет данных')) throw new Error('До первого капсулирования у OEE должно быть «Нет данных»');
+    await page.locator('[data-test=goals] .close').click();
+    const controls = steps(page, { out, fail, shots: [], feel: [] });
+    for (const seat of ['production', 'quality']) {
+      await controls.seats([seat]);
+      const portfolio = page.locator('[data-test=portfolio]');
+      if (!(await portfolio.isVisible())) await page.locator('[data-test=portfolio-open]').click();
+      await portfolio.locator(`[data-test=capsule-${seat}-hint]`).waitFor();
+    }
+    ok('«Капсулы»: письмо заказчика, цели поставки и OEE, подсказки производства и качества');
   } catch (error) {
     fail(`«Капсулы»: ${error instanceof Error ? error.message : String(error)}`);
   } finally {

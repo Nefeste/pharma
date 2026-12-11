@@ -1115,8 +1115,12 @@ function convert(raw: Raw, errors: string[]): Omit<ContentDb, 'hash'> {
     const warmAt = new Date(Date.UTC(sy, sm - 1, sd) - s.warm * 86_400_000);
     const [y, m, d] = [warmAt.getUTCFullYear(), warmAt.getUTCMonth() + 1, warmAt.getUTCDate()];
     // цели (Б9): проценты — доли 1/10 000, рубли — копейки; срок — от старта игрока
-    for (const g of s.goals) need(g.kind !== 'otif' || (g.v >= 0 && g.v <= 100), `${where}: цель otif — от 0 до 100 %`);
-    need(s.goals.length === 0 || s.days !== undefined, `${where}: у целей нет срока days`);
+    for (const g of s.goals) {
+      if (g.kind === 'otif' || g.kind === 'capsuleOee') need(g.v >= 0 && g.v <= 100, `${where}: цель ${g.kind} — от 0 до 100 %`);
+      if (g.kind === 'capsuleOee') need(s.firstDelivery && g.top, `${where}: capsuleOee — цель «на отлично» при первом договоре`);
+    }
+    const goalDays = s.days ?? s.firstDelivery?.days;
+    need(s.goals.length === 0 || goalDays !== undefined, `${where}: у целей нет срока`);
     for (const o of s.orders) if (o.at) need(s.warm > 0 || Number(o.at.slice(0, 2)) >= s.start.hour, `${where}: фура сценария в ${o.at} — раньше старта`);
     // цель с даты (Б9, шаг 3): дата — в сроке сценария; секунды — от начала партии, как часы завода
     const t0 = daysFromCivil({ y, m, d });
@@ -1125,7 +1129,7 @@ function convert(raw: Raw, errors: string[]): Omit<ContentDb, 'hash'> {
       if (!g.from) return undefined;
       const [gy, gm, gd] = g.from.split('-').map(Number);
       const day = daysFromCivil({ y: gy, m: gm, d: gd });
-      need(day >= player && (s.days === undefined || day < player + s.days), `${where}: цель с ${g.from} — вне срока сценария`);
+      need(day >= player && (goalDays === undefined || day < player + goalDays), `${where}: цель с ${g.from} — вне срока сценария`);
       return (day - t0) * 86_400;
     };
     // продукт, введённый до старта (Б9, шаг 3): продукт-проект (Б7д) — его карта ещё не в силе ни одной редакцией
@@ -1140,7 +1144,8 @@ function convert(raw: Raw, errors: string[]): Omit<ContentDb, 'hash'> {
       ...(s.days !== undefined ? { days: s.days * 86_400 } : {}),
       goals: s.goals.map(g => {
         const from = fromOf(g);
-        return { kind: g.kind, v: g.kind === 'otif' ? share(g.v) : g.kind === 'cash' ? kop(g.v) : g.v, ...(g.top ? { top: true as const } : {}), ...(from !== undefined ? { from } : {}) };
+        const v = g.kind === 'otif' || g.kind === 'capsuleOee' ? share(g.v) : g.kind === 'cash' ? kop(g.v) : g.v;
+        return { kind: g.kind, v, ...(g.top ? { top: true as const } : {}), ...(from !== undefined ? { from } : {}) };
       }),
       deviations: { ...s.deviations, wear: share(s.deviations.wear) },
       start: { date: { y, m, d }, hour: s.start.hour },

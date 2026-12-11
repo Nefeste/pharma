@@ -2,7 +2,7 @@
 // Числа — записи завода из потока (src/sim/goals.ts); итог не оценивает игрока (§26.1).
 import { db } from './db';
 import { momentOf } from '../engine/core/calendar';
-import { dateText, named, T } from '../i18n';
+import { dateText, durText, named, pctText, T } from '../i18n';
 import { goalText, goalValueText } from './goalwords';
 import type { Actions, Hud } from './store';
 
@@ -14,13 +14,24 @@ export function Goals({ hud, actions }: { hud: Hud; actions: Actions }) {
   const rows = (top: boolean) =>
     v.goals
       .filter(g => !!g.goal.top === top)
-      .map((g, i) => (
-        <li key={`${top}-${i}`} className={g.met ? 'ok' : ''} data-test="goal-row" data-met={g.met ? '1' : '0'}>
-          {g.met ? '✓ ' : ''}
-          {goalText(g.goal, (hud.scenario ? db?.scenarios[hud.scenario]?.start.date : undefined) ?? hud.start)} — {v.ended ? T.campaign.end(goalValueText(g.goal, g.v)) : T.campaign.now(goalValueText(g.goal, g.v))}
-          {v.ended ? ` · ${g.met ? T.campaign.met : T.campaign.notMet}` : ''}
-        </li>
-      ));
+      .map((g, i) => {
+        const value = goalValueText(g.goal, g.v);
+        const progress = g.goal.kind === 'capsuleOee' && g.v === undefined ? value : v.ended ? T.campaign.end(value) : T.campaign.now(value);
+        return (
+          <li key={`${top}-${i}`} className={g.met ? 'ok' : ''} data-test="goal-row" data-goal={g.goal.kind} data-met={g.met ? '1' : '0'}>
+            {g.met ? '✓ ' : ''}
+            {goalText(g.goal, (hud.scenario ? db?.scenarios[hud.scenario]?.start.date : undefined) ?? hud.start)} — {progress}
+            {v.ended ? ` · ${g.met ? T.campaign.met : T.campaign.notMet}` : ''}
+            {g.capsule ? (
+              <div className="muted small" data-test="capsule-oee" data-machine={g.capsule.machine}>
+                <div>{g.capsule.inv !== undefined ? T.assets.inv(g.capsule.inv) : g.capsule.machine}</div>
+                <div>{T.kpi.oeeParts(pctText(g.capsule.a, 1), pctText(g.capsule.p, 1), pctText(g.capsule.q, 1))}</div>
+                <div>{T.campaign.capsuleOee.times(durText(g.capsule.setup), durText(g.capsule.downtime))}</div>
+              </div>
+            ) : null}
+          </li>
+        );
+      });
   return (
     <div className="goals panel" role="dialog" aria-labelledby="goals-title" data-test="goals">
       <div className="phead">

@@ -18,6 +18,8 @@ export function Campaign({ actions }: { actions: Actions }) {
         {list.map(sc => {
           const main = sc.goals.filter(g => !g.top);
           const top = sc.goals.filter(g => g.top);
+          if (sc.firstDelivery) main.unshift({ kind: 'firstDelivery', v: sc.firstDelivery.cases });
+          const days = sc.days === undefined ? sc.firstDelivery?.days : Math.round(sc.days / DAY);
           return (
             <div key={sc.id} className="tile" data-test="campaign-tile" data-scenario={sc.id}>
               <span className="tnote">{sc.campaign ? T.campaign.no(sc.campaign) : T.campaign.outside}</span>
@@ -28,7 +30,7 @@ export function Campaign({ actions }: { actions: Actions }) {
                 </span>
               ) : null}
               <span>{T.campaign.from(dateText(momentOf(sc.start.date, sc.start.hour * HOUR + sc.warm)))}</span>
-              <span>{sc.days !== undefined ? T.campaign.span(Math.round(sc.days / DAY)) : T.campaign.open}</span>
+              <span>{days !== undefined ? T.campaign.span(days) : T.campaign.open}</span>
               {main.length > 0 ? (
                 <span>
                   <span className="tkey">{T.campaign.goals}:</span> {main.map(g => goalText(g, sc.start.date)).join('; ')}

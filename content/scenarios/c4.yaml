@@ -1,5 +1,5 @@
 # Сценарий 4 кампании «Капсулы» (Д2). Начало акта «Завод», после окончания сценария 3 (2 ноября 2029).
-# Касса, штат и обычные покупатели — от сценария 3. Объём и срок разовой поставки — гипотезы до проверки баланса Д2.
+# Касса, штат и обычные покупатели — от сценария 3. Баланс первого договора — docs/specs/2026-11-fill.md, «Д2».
 id: scn.c4
 base: scn.c3
 name: { ru: Капсулы, en: Capsules }
@@ -9,7 +9,8 @@ plant: plant.c4
 start: { date: 2029-11-12, hour: 7 }
 seed: 20291112
 seats: [director, production, quality]
-firstDelivery: { customer: cus.capsules, sku: sku.fluconazole150.n10, cases: 60, days: 480 }
+firstDelivery: { customer: cus.capsules, sku: sku.fluconazole150.n10, cases: 60, days: 560 }
 chronic: null
 days: null
-goals: []
+goals:
+  - { kind: capsuleOee, v: 90, top: true }

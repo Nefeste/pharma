@@ -9,6 +9,7 @@ import { apply, newPlant } from '../../src/engine/engine';
 import { deliveryDeadline, firstDeliveryOf } from '../../src/engine/first-delivery';
 import { goalsNow } from '../../src/engine/goals';
 import { check } from '../../src/engine/invariants';
+import { newBatch } from '../../src/engine/mes';
 import { mrpPlan } from '../../src/engine/plan/mrp';
 import { planOf } from '../../src/engine/plant';
 import { gapsOf } from '../../src/engine/project';
@@ -33,7 +34,7 @@ function base(ready: boolean, scales = true): ContentDb {
   return {
     ...db,
     plants: { ...db.plants, [plant.id]: layout },
-    scenarios: { ...db.scenarios, [SC]: { ...c4, warm: 0, customers: [], batches: [], launched: ready ? [...c4.launched, FLU] : c4.launched, firstDelivery: { ...c4.firstDelivery!, cases: 4, days: 3 } } },
+    scenarios: { ...db.scenarios, [SC]: { ...c4, warm: 0, customers: [], batches: [], goals: [], launched: ready ? [...c4.launched, FLU] : c4.launched, firstDelivery: { ...c4.firstDelivery!, cases: 4, days: 3 } } },
   };
 }
 
@@ -102,6 +103,16 @@ describe('первый договор «Капсул»', () => {
     apply(d, s, { kind: 'advance', seconds: HOUR });
     expect(firstDeliveryOf(s)?.delivery.order).toBeUndefined();
     expect(gapsOf(d, s, FLU)).toContainEqual({ kind: 'unit', type: 'inst.balance', roomType: 'capsulation' });
+  });
+
+  test('новый срок из базы применяется к новому договору, а загрузка сохраняет согласованный срок', () => {
+    const d = base(false);
+    const old = base(false);
+    old.scenarios[SC].firstDelivery!.days = 10;
+    const saved = director(old);
+    const due = firstDeliveryOf(saved)!.delivery.due;
+    expect(firstDeliveryOf(fromSave(d, toSave(saved)))?.delivery.due).toBe(due);
+    expect(firstDeliveryOf(director(d))!.delivery.due).toBeLessThan(due);
   });
 
   test('на посту производства коллега пристраивает капсульную комнату, сохраняя постройку игрока и одну смету', () => {
@@ -208,4 +219,35 @@ describe('первый договор «Капсул»', () => {
     expect(late.some(n => n.kind === 'scenarioEnd')).toBe(false);
     expect(goalsNow(d, fromSave(d, toSave(s)))).toEqual(result);
   }, 60_000);
+});
+
+test('OEE выбирает машину проекта, считает наладку, отказы и МОК в сроке и сохраняет итог', () => {
+  const d = base(true);
+  d.scenarios[SC].goals = c4.goals;
+  const s = director(d);
+  const from = playerStart(d, s);
+  const deadline = deliveryDeadline(firstDeliveryOf(s)!);
+  const progress = (x: PlantState) => goalsNow(d, x).goals.find(g => g.goal.kind === 'capsuleOee');
+  expect(progress(s)).toEqual({ goal: { kind: 'capsuleOee', v: c4.goals[0].v, top: true }, met: false });
+  const add = (id: string, unit: string, start: number, pass: boolean, project = false) => {
+    const recipe = 'rcp.fluconazole150.wet.v1';
+    const b = newBatch(d, s, id, recipe, start, 'test', sku.id);
+    if (project) b.for = { kind: 'project', project: 'P1', role: 'trial' };
+    const out = d.recipes[recipe].batch.mass / 10;
+    b.records.push({
+      stage: 'encap', room: 'capsulation', start, end: start + 2 * HOUR, people: [], equipment: [unit],
+      params: {}, in: out, out, loss: 0, ipc: [{ test: 'test.ipc.capmass', t: start + HOUR, result: 10000, pass }],
+      stops: [{ part: `${unit}/disc`, from: start + HOUR, to: start + 1.5 * HOUR }],
+    });
+    s.batches[id] = b;
+  };
+  add('B1001', 'test-filler', from - HOUR, false, true);
+  add('B1002', 'second-filler', from + HOUR, false);
+  add('B1003', 'test-filler', from + 3 * HOUR, true, true);
+  add('B1004', 'test-filler', from + 6 * HOUR, false, true);
+  add('B1005', 'test-filler', deadline - HOUR, true, true);
+  s.t = deadline + DAY;
+  const got = progress(s);
+  expect(got).toMatchObject({ met: false, v: 1666, capsule: { machine: 'test-filler', a: 5000, p: 6666, q: 5000, setup: HOUR, downtime: HOUR } });
+  expect(progress(fromSave(d, toSave(s)))).toEqual(got);
 });

@@ -4,6 +4,7 @@ import { db } from './db';
 import { momentOf } from '../engine/core/calendar';
 import { dateText, durText, named, pctText, T } from '../i18n';
 import { goalText, goalValueText } from './goalwords';
+import { Inspection } from './Inspection';
 import type { Actions, Hud } from './store';
 
 export function Goals({ hud, actions }: { hud: Hud; actions: Actions }) {
@@ -35,13 +36,14 @@ export function Goals({ hud, actions }: { hud: Hud; actions: Actions }) {
   return (
     <div className="goals panel" role="dialog" aria-labelledby="goals-title" data-test="goals">
       <div className="phead">
-        <b id="goals-title">{v.ended ? T.campaign.result : T.campaign.goals}</b>
+        <b id="goals-title">{v.inspection && !v.ended ? T.inspection.title : v.ended ? T.campaign.result : T.campaign.goals}</b>
         <span className="muted">{v.ended ? delivery?.met ? T.project.delivery.status.done : T.campaign.ended : deadline !== undefined ? T.campaign.left(dateText(momentOf(hud.start, deadline))) : ''}</span>
         <button type="button" className="close" onClick={() => actions.toggleGoals()} title={T.card.closeHint}>
           ✕
         </button>
       </div>
-      <ul>{rows(false)}</ul>
+      {v.inspection ? <Inspection view={v.inspection} start={hud.start} actions={actions} /> : null}
+      {v.goals.some(g => !g.goal.top) ? <ul>{rows(false)}</ul> : null}
       {v.goals.some(g => g.goal.top) ? (
         <>
           <b>{T.campaign.top}</b>

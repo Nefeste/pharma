@@ -8,6 +8,7 @@ import { lettersOf } from '../engine/letters';
 import { firstDeliveryOf } from '../engine/first-delivery';
 import type { LetterRec, PlantState } from '../engine/types';
 import type { Thing } from './views';
+import { inspectionAt } from './inspection';
 
 export interface LettersQuery {
   view: 'letters';
@@ -57,7 +58,8 @@ export interface LettersView {
   mentor: number;
 }
 
-function facts(s: PlantState, l: Letter, r: LetterRec): LetterFacts {
+function facts(db: ContentDb, s: PlantState, l: Letter, r: LetterRec): LetterFacts {
+  if (l.shows === 'inspection') return { due: inspectionAt(db, { scenario: l.scenario, start: s.start }) };
   if (l.shows === 'firstDelivery') {
     const c = firstDeliveryOf(s);
     return c ? { customer: c.party, due: c.delivery.due } : {};
@@ -109,7 +111,7 @@ export function lettersView(db: ContentDb, s: PlantState): LettersView {
       at: r.at,
       ...(r.read !== undefined ? { read: r.read } : {}),
       ...(r.end ? { end: r.end } : {}),
-      facts: facts(s, l, r),
+      facts: facts(db, s, l, r),
       ...(go ? { go } : {}),
       ...(!r.end && l.done.kind === 'seen' ? { seen: l.done.what } : {}),
       skip: !r.end && l.from === 'mentor',

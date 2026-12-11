@@ -22,6 +22,7 @@ import { coldOf } from './places';
 import { planOf } from './plant';
 import { levelOf, setupErrors } from './site/checks';
 import { hullPrice, roomPrice } from './site/edit';
+import { goalSpan } from './goals';
 import { unitPrice } from './site/units';
 import { createLot, findSlot } from './stock';
 import { seedTraining } from './train';
@@ -49,8 +50,8 @@ export function nextScenario(db: ContentDb, id: string): Scenario | undefined {
 export function carryBlock(db: ContentDb, s: PlantState): 'noNext' | 'notEnded' | 'tooLate' | undefined {
   const next = nextScenario(db, s.scenario);
   if (!next) return 'noNext';
-  const sc = db.scenarios[s.scenario];
-  if (sc.days === undefined || s.t < playerStart(db, s) + sc.days) return 'notEnded';
+  const { to } = goalSpan(db, s);
+  if (to === undefined || s.t < to) return 'notEnded';
   const zero = (daysFromCivil(next.start.date) - daysFromCivil(s.start)) * DAY;
   if (s.t >= zero + next.start.hour * HOUR) return 'tooLate';
   return undefined;

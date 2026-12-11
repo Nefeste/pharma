@@ -30,7 +30,7 @@ export function Campaign({ actions }: { actions: Actions }) {
                 </span>
               ) : null}
               <span>{T.campaign.from(dateText(momentOf(sc.start.date, sc.start.hour * HOUR + sc.warm)))}</span>
-              <span>{days !== undefined ? T.campaign.span(days) : T.campaign.open}</span>
+              <span>{days !== undefined ? T.campaign.span(days) : sc.inspection ? T.inspection.months(sc.inspection.months) : T.campaign.open}</span>
               {main.length > 0 ? (
                 <span>
                   <span className="tkey">{T.campaign.goals}:</span> {main.map(g => goalText(g, sc.start.date)).join('; ')}

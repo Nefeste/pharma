@@ -19,7 +19,8 @@ import { DAY, daysFromCivil, HOUR, momentOf } from './core/calendar';
 import { deputyCommand } from './bosses';
 import { checkLater, commit, siteCommand, siteFree } from './build';
 import { type DocDays, liveOf } from './docs';
-import { deliveryCompletedAt, deliveryDeadline, deliveryHour, firstDeliveryOf, startFirstDelivery } from './first-delivery';
+import { deliveryHour, startFirstDelivery } from './first-delivery';
+import { goalSpan } from './goals';
 import { projectCommand, projectDocs, projectDone, projectHour, recipeOf } from './project';
 import { equipCommand, pathDone, pathHour, pathMidnight, unitArrive, unitDay } from './equip';
 import { capaCommand, capaHour, capaRunCommand, classifyCommand } from './capa';
@@ -604,11 +605,10 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
     case 'letter':
       letterDue(db, s, ev.id, notices);
       break;
-    case 'scenarioEnd': {
-      const delivery = db.scenarios[s.scenario].firstDelivery ? firstDeliveryOf(s) : undefined;
-      if (!delivery || (s.t === deliveryDeadline(delivery) && deliveryCompletedAt(s, delivery) === undefined)) notices.push({ kind: 'scenarioEnd' });
+    case 'scenarioEnd':
+      // У досрочно завершённых «Капсул» в очереди может остаться срок, уже в межсезонье.
+      if (goalSpan(db, s).to === s.t) notices.push({ kind: 'scenarioEnd' });
       return;
-    }
     case 'scenarioStart': {
       // старт игрока в следующем сценарии кампании (Б9, шаг 4): его письма — от его даты
       startFirstDelivery(db, s);

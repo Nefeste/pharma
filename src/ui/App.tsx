@@ -163,9 +163,9 @@ export function App({ store, actions }: { store: Store; actions: Actions }) {
                 {T.letters.count(s.letters.view.unread)}
               </button>
             ) : null}
-            {s.goals.view && s.goals.view.goals.length > 0 ? (
-              <button type="button" className={`goalbtn${s.goals.open ? ' on' : ''}`} onClick={() => actions.toggleGoals()} title={T.campaign.hint} data-test="goals-open">
-                {T.campaign.button} {T.campaign.count(s.goals.view.goals.filter(g => g.met && !g.goal.top).length, s.goals.view.goals.filter(g => !g.goal.top).length)}
+            {s.goals.view && (s.goals.view.goals.length > 0 || s.goals.view.inspection) ? (
+              <button type="button" className={`goalbtn${s.goals.open ? ' on' : ''}`} onClick={() => actions.toggleGoals()} title={s.goals.view.inspection ? T.inspection.title : T.campaign.hint} data-test="goals-open">
+                {s.goals.view.inspection ? T.inspection.button : `${T.campaign.button} ${T.campaign.count(s.goals.view.goals.filter(g => g.met && !g.goal.top).length, s.goals.view.goals.filter(g => !g.goal.top).length)}`}
               </button>
             ) : null}
             <button type="button" className={s.gantt.open ? 'on' : ''} onClick={() => actions.toggleGantt()} title={T.gantt.hint} data-test="gantt-open">

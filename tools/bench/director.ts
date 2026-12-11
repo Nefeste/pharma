@@ -6,9 +6,9 @@
 // Д2: scn.c4 с чистого листа; scn.c3 --carry с прежним заводом. --seed-start позволяет разнести прогоны по процессам.
 //   bun tools/bench/director.ts [--seeds 20] [--seed-start 1] [--scenario scn.c2] [--carry]
 import { db } from '../../src/content';
-import type { Id } from '../../src/content/types';
+import type { Id, Scenario } from '../../src/content/types';
 import { DAY } from '../../src/engine/core/calendar';
-import { playerStart } from '../../src/engine/carry';
+import { nextScenario, playerStart } from '../../src/engine/carry';
 import { apply, newPlant } from '../../src/engine/engine';
 import { deliveryCompletedAt, firstDeliveryOf } from '../../src/engine/first-delivery';
 import { goalSpan, goalsNow } from '../../src/engine/goals';
@@ -93,7 +93,10 @@ if (import.meta.main) {
   const seeds = Number(arg('seeds') ?? 20);
   const first = Number(arg('seed-start') ?? 1);
   const carry = process.argv.includes('--carry');
-  const list = arg('scenario') ? [arg('scenario')!] : Object.values(db.scenarios).filter(x => x.campaign !== undefined).map(x => x.id);
+  const bounded = (sc: Scenario | undefined) => sc?.days !== undefined || sc?.firstDelivery !== undefined;
+  const list = arg('scenario') ? [arg('scenario')!] : Object.values(db.scenarios)
+    .filter(x => x.campaign !== undefined && bounded(x) && (!carry || bounded(nextScenario(db, x.id))))
+    .map(x => x.id);
   for (const id of list) {
     const t0 = performance.now();
     const runs = Array.from({ length: seeds }, (_, i) => direct(id, i + first, carry));

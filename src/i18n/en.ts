@@ -1478,6 +1478,7 @@ export const en: Strings = {
       'c3.oos': 'Dissolution again',
       'c3.miss': 'No ibuprofen on time',
       'c4.start': 'Preparing the capsule line',
+      'c5.start': 'Preparing for the inspection',
       'c4.ready': 'First cases ready for dispatch',
     } as Record<string, string>,
     body: {
@@ -1523,6 +1524,7 @@ export const en: Strings = {
       'c4.start': (f: LetterWords) =>
         `Hello. We would like your plant to make capsules. The first delivery is due ${f.due}. Open the Portfolio to check what the plant needs. If you still need a line, start with the room, the capsule filler and the balance. Equipment shows your orders and qualification progress.`,
       'c4.ready': (f: LetterWords) => `Released cases are ready for our order due ${f.due}. The order shows what has shipped and how much is left.`,
+      'c5.start': (f: LetterWords) => `Colleagues, the inspection is planned for ${f.due}. Open the preparation summary to see who needs training, which equipment records need renewing and which deviations are overdue. Check the layout notes as well.`,
     } as Record<string, (f: LetterWords) => string>,
   },
   campaign: {
@@ -1571,6 +1573,18 @@ export const en: Strings = {
     gap: (to: string) => `Between seasons: the plant runs on its own until ${to}`,
     gapHint: 'Colleagues lead the departments; no notices. From the start of the scenario you choose your posts again',
     count: (met: number, all: number) => `${met} of ${all}`,
+  },
+  inspection: {
+    title: 'Preparing for the inspection',
+    button: 'Preparation',
+    date: (date: string) => `The inspection is planned for ${date}`,
+    months: (n: number) => `Visit in ${n} ${n === 1 ? 'month' : 'months'}`,
+    training: 'Staff missing sign-offs',
+    assets: 'Equipment without a current record',
+    deviations: 'Overdue deviations',
+    layout: 'Layout notes',
+    person: (role: string, tab: number, docs: string) => `${role}, staff no. ${tab} · ${docs}`,
+    deviation: (id: string, date: string) => `${id} · due ${date}`,
   },
   seats: {
     title: 'Who you will be',

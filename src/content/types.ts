@@ -269,7 +269,7 @@ export type OvertimeMode = 'need' | 'finish';
 /** Цель сценария (Б9; src/engine/goals.ts): выпущено серий, доля заказов вовремя, касса в последний день, отклонений с прошедшим сроком. */
 export interface Goal {
   /** `noRepeat` (Д1): суток без повтора после CAPA, проверенной «эффективна», — не меньше `v` */
-  kind: 'released' | 'otif' | 'cash' | 'lateDevs' | 'missDays' | 'noRepeat' | 'firstDelivery';
+  kind: 'released' | 'otif' | 'cash' | 'lateDevs' | 'missDays' | 'noRepeat' | 'firstDelivery' | 'capsuleOee';
   v: number;
   top?: true;
   /** считать с этого мгновения партии, с; нет — со старта игрока */

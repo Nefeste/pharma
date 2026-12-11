@@ -3,6 +3,7 @@
  * срок сценария, как показатели руководителей (Б5ж), — истины не читают. Срок — от старта игрока, после прогрева.
  */
 import type { ContentDb, Goal } from '../content/types';
+import { type CapsuleOee, capsuleOee } from './capsule-oee';
 import { DAY, HOUR } from './core/calendar';
 import { decidedAt, kpiPick, sincePeriod } from './kpi';
 import { scnZero } from './carry';
@@ -20,12 +21,20 @@ export function goalSpan(db: ContentDb, s: PlantState): { from: number; to?: num
   return sc.days !== undefined ? { from, to: from + sc.days } : { from };
 }
 
-/** Что цель видит сейчас: число в единицах движка; `undefined` — ещё нечего считать (нет закрытых заказов). */
-export function goalValue(db: ContentDb, s: PlantState, g: Goal): number | undefined {
+function goalPeriod(db: ContentDb, s: PlantState, g: Goal) {
   const span = goalSpan(db, s);
-  const to = span.to;
   const from = Math.max(span.from, g.from === undefined ? 0 : scnZero(db, s) + g.from);
-  const until = to === undefined ? s.t : Math.min(s.t, to);
+  return { from, until: Math.min(s.t, span.to ?? s.t) };
+}
+
+function measuredCapsuleOee(db: ContentDb, s: PlantState, from: number, until: number): CapsuleOee | undefined {
+  const c = firstDeliveryOf(s);
+  return c ? capsuleOee(db, s, db.skus[c.delivery.sku].product, from, until) : undefined;
+}
+
+/** Что цель видит сейчас: число в единицах движка; `undefined` — ещё нечего считать. */
+export function goalValue(db: ContentDb, s: PlantState, g: Goal): number | undefined {
+  const { from, until } = goalPeriod(db, s, g);
   switch (g.kind) {
     case 'released':
       return Object.values(s.batches).filter(b => b.status === 'released' && (decidedAt(s, b) ?? -1) >= from && (decidedAt(s, b) ?? Infinity) <= until).length;
@@ -40,6 +49,8 @@ export function goalValue(db: ContentDb, s: PlantState, g: Goal): number | undef
       return missDays(s, from, until);
     case 'noRepeat':
       return noRepeat(s, from, until);
+    case 'capsuleOee':
+      return measuredCapsuleOee(db, s, from, until)?.oee;
     case 'firstDelivery': {
       const c = firstDeliveryOf(s);
       const order = c?.delivery.order;
@@ -101,13 +112,25 @@ export function goalMet(g: Goal, v: number | undefined): boolean {
   return most ? v <= g.v : v >= g.v;
 }
 
+export interface GoalProgress {
+  goal: Goal;
+  v?: number;
+  met: boolean;
+  capsule?: CapsuleOee;
+}
+
 /** Все цели сценария сейчас — для окна и итога: значение и выполнена ли; `ended` — срок сценария прошёл. */
-export function goalsNow(db: ContentDb, s: PlantState): { goals: { goal: Goal; v?: number; met: boolean }[]; ended: boolean } {
+export function goalsNow(db: ContentDb, s: PlantState): { goals: GoalProgress[]; ended: boolean } {
   const sc = db.scenarios[s.scenario];
   const { to } = goalSpan(db, s);
   const goals: Goal[] = sc.firstDelivery ? [...sc.goals, { kind: 'firstDelivery', v: firstDeliveryOf(s)?.delivery.cases ?? sc.firstDelivery.cases }] : sc.goals;
   return {
     goals: goals.map(goal => {
+      if (goal.kind === 'capsuleOee') {
+        const { from, until } = goalPeriod(db, s, goal);
+        const capsule = measuredCapsuleOee(db, s, from, until);
+        return { goal, ...(capsule ? { capsule, v: capsule.oee } : {}), met: goalMet(goal, capsule?.oee) };
+      }
       const v = goalValue(db, s, goal);
       return { goal, ...(v !== undefined ? { v } : {}), met: goalMet(goal, v) };
     }),

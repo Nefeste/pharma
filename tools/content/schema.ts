@@ -262,7 +262,7 @@ export const scenario = z.strictObject({
   launched: z.array(id).default([]),
   days: z.number().int().min(1).max(730).optional(),
   goals: z
-    .array(z.strictObject({ kind: z.enum(['released', 'otif', 'cash', 'lateDevs', 'missDays', 'noRepeat']), v: z.number(), top: z.boolean().optional(), from: date.optional() }))
+    .array(z.strictObject({ kind: z.enum(['released', 'otif', 'cash', 'lateDevs', 'missDays', 'noRepeat', 'capsuleOee']), v: z.number(), top: z.boolean().optional(), from: date.optional() }))
     .default([]),
   /**
    * обучение (Б3б): за сколько суток до введения новой редакции или конца срока записи — задача обучения; проверка

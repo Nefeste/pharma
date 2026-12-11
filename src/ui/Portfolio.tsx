@@ -140,6 +140,7 @@ function Project({ p, hud, actions, mine }: { p: ProjectRow; hud: Hud; actions: 
 function Delivery({ d, hud, actions }: { d: DeliveryRow; hud: Hud; actions: Actions }) {
   const w = T.project.delivery;
   const order = d.order;
+  const seats = hud.top?.seats ?? [];
   return (
     <section className="pfrow" data-test="portfolio-delivery" data-state={d.status}>
       <div><b>{w.title} · {d.id}</b></div>
@@ -147,6 +148,9 @@ function Delivery({ d, hud, actions }: { d: DeliveryRow; hud: Hud; actions: Acti
       <div>{w.due(dateText(momentOf(hud.start, d.due)))} · {w.progress(d.shipped, d.cases)}</div>
       <div>{w.status[d.status]}</div>
       {d.build ? <div data-test="portfolio-delivery-build">{w.built(dateText(momentOf(hud.start, d.build.at)), money(d.build.cost))}</div> : null}
+      {d.status === 'preparing' && seats.includes('production') ? <div className="muted small" data-test="capsule-production-hint">{w.productionHint}</div> : null}
+      {d.status === 'preparing' && seats.includes('quality') ? <div className="muted small" data-test="capsule-quality-hint">{w.qualityHint}</div> : null}
+      <button type="button" className="link" onClick={() => { if (!hud.goals.open) actions.toggleGoals(); }} data-test="portfolio-delivery-goals">{w.goals}</button>
       {order !== undefined ? (
         <button type="button" className="link" onClick={() => actions.show({ kind: 'order', n: order })} data-test="portfolio-delivery-order">{w.order}</button>
       ) : null}

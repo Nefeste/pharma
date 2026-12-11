@@ -3,9 +3,11 @@ import { describe, expect, test } from 'bun:test';
 import { db } from '../../src/content';
 import type { ContentDb } from '../../src/content/types';
 import { DAY, HOUR } from '../../src/engine/core/calendar';
+import { liveOf } from '../../src/engine/docs';
 import { apply, newPlant } from '../../src/engine/engine';
 import { firstDeliveryOf } from '../../src/engine/first-delivery';
 import { check } from '../../src/engine/invariants';
+import { mrpPlan } from '../../src/engine/plan/mrp';
 import { planOf } from '../../src/engine/plant';
 import { gapsOf } from '../../src/engine/project';
 import { fromSave, toSave } from '../../src/engine/save';
@@ -96,6 +98,17 @@ describe('первый договор «Капсул»', () => {
     apply(d, s, { kind: 'advance', seconds: HOUR });
     expect(firstDeliveryOf(s)?.delivery.order).toBeUndefined();
     expect(gapsOf(d, s, FLU)).toContainEqual({ kind: 'unit', type: 'inst.balance', roomType: 'capsulation' });
+  });
+
+  test('потребность в кукурузном крахмале заказывают напрямую, хотя в таблетках он аналог', () => {
+    const d = base(true);
+    const s = director(d);
+    const maize = 'mat.exc.starch-maize';
+    const recipe = 'rcp.fluconazole150.wet.v1';
+    for (const lot of Object.values(s.lots)) if (lot.material === maize) lot.status = 'rejected';
+    apply(d, s, { kind: 'order', recipe, by: 'project' });
+    const p = mrpPlan(liveOf(d, s.portfolio?.docs), s);
+    expect(p.planned.some(o => o.material === maize && o.qty > 0)).toBe(true);
   });
 
   test('два рейса, та же запись заказа после загрузки, только товар в обороте; досрочная полная поставка засчитана', () => {

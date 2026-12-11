@@ -7,7 +7,7 @@
 // и доступен не раньше сегодня с входным контролем; плановый заказ — поставщику по политике «кому заказывать»
 // (src/engine/partners.ts, `choosePair`);
 // запас аналога строки карты — доступное основного по коэффициенту: сначала основной, недостающее — аналогом
-// (`d365-subst`, `oracle-opm`); плановый заказ — на основной.
+// (`d365-subst`, `oracle-opm`); на аналог заказывают только под его собственную потребность.
 import type { ContentDb, Id } from '../../content/types';
 import { civilFromDays, daysFromCivil, isWorkday, momentOf, workdayOnOrAfter } from '../core/calendar';
 import { inForce } from '../docs';
@@ -204,7 +204,16 @@ export function mrpPlan(db: ContentDb, s: PlantState): MrpResult {
     const r = db.recipes[inForce(db, 'recipes', it.recipe, today)];
     for (const l of r.bom) if (l.alt && !altOf.has(l.alt.material)) altOf.set(l.alt.material, { main: l.material, factor: l.alt.factor });
   }
-  for (const [alt, x] of altOf) for (const e of avail.get(alt) ?? []) add(x.main, { z: e.z, qty: Math.floor((e.qty * 10_000) / x.factor) });
+  for (const [alt, x] of altOf) {
+    // Один материал может быть основным в другой карте. Сначала оставить приход на его собственную потребность.
+    let own = (gross.get(alt) ?? []).reduce((n, e) => n + e.qty, 0);
+    for (const e of [...(avail.get(alt) ?? [])].sort((a, b) => a.z - b.z)) {
+      const held = Math.min(e.qty, own);
+      own -= held;
+      const qty = Math.floor(((e.qty - held) * 10_000) / x.factor);
+      if (qty > 0) add(x.main, { z: e.z, qty });
+    }
+  }
   const every = numOf(db, s, POL.every)!;
   const safetyDays = numOf(db, s, POL.safety)!;
   const horizon = Math.max(1, firstDay(from + MRP_MONTHS) - today);
@@ -241,8 +250,8 @@ export function mrpPlan(db: ContentDb, s: PlantState): MrpResult {
       }
       row.months.push({ m, gross: g, net });
     }
-    // у аналога своей потребности нет: его запас — доступное основного; плановый заказ — на основной (`d365-subst`)
-    if (!sup || !pair || altOf.has(material)) continue;
+    // На замену саму по себе не закупаем: заказ на неё нужен только при прямой потребности другой карты.
+    if (!sup || !pair || (altOf.has(material) && gs.length === 0)) continue;
     // события по дням: доступное плюс, потребность минус
     const ev = new Map<number, number>();
     const pos = new Map<number, string[]>();

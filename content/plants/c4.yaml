@@ -1,0 +1,100 @@
+# «Капсулы» (Д2). К крылу покрытия добавлена пустая комната капсулирования с входом из того же чистого коридора.
+id: plant.c4
+base: plant.c3
+hull: [[1, 1, 58, 38], [59, 1, 12, 12], [59, 13, 12, 8]]
+areas:
+  - code: WH
+    name: { ru: Склад, en: Warehouse }
+    rooms: [warehouse, sampling, samp-al, coldroom, rejroom]
+    centers:
+      - { code: WH-01, kind: storage, name: { ru: Склад, en: Warehouse }, rooms: [warehouse], regime: reg.ccrt }
+      - { code: WH-02, kind: storage, name: { ru: Холодная камера, en: Cold room }, rooms: [coldroom], regime: reg.fridge }
+      - { code: WH-03, kind: storage, name: { ru: Отклонённое, en: Rejected }, rooms: [rejroom], regime: reg.ccrt }
+  - code: TB
+    name: { ru: Производство таблеток, en: Tablet production }
+    rooms: [mal, dispensing, granulation, blending, compression, washing, bulk, coating, capsulation]
+    centers:
+      - { code: TB-01, kind: cell, name: { ru: Технологическая ячейка таблеток, en: Tablet process cell } }
+      - { code: TB-02, kind: storage, name: { ru: Промежуточный склад, en: Bulk store }, rooms: [bulk], regime: reg.ccrt }
+  - code: PK
+    name: { ru: Упаковка, en: Packaging }
+    rooms: [packaging]
+    centers:
+      - { code: PK-01, kind: line, name: { ru: Упаковочная линия, en: Packaging line } }
+  - code: QC
+    name: { ru: Лаборатория ОКК, en: QC laboratory }
+    rooms: [lab]
+    centers:
+      - { code: QC-01, kind: lab, name: { ru: Лаборатория ОКК, en: QC laboratory } }
+  - code: MT
+    name: { ru: Техслужба, en: Maintenance }
+    rooms: [workshop]
+rooms:
+  # склад — один зал; пробоотборная со шлюзом, холод и отклонённое — помещения внутри него. Пробы берут в тех же условиях,
+  # что и следующую стадию, — в классе D под укрытием с потоком воздуха; паллету техника ставит в шлюз пробоотборной, дальше
+  # шлюза она не въезжает
+  - { id: warehouse, type: warehouse, rect: [0, 0, 28, 40], grade: cnc, vehicles: true }
+  - { id: sampling, type: sampling, rect: [19, 0, 9, 5], grade: D }
+  - { id: samp-al, type: airlock.sampling, rect: [19, 4, 9, 5], grade: D, vehicles: true }
+  - { id: coldroom, type: cold, rect: [19, 24, 9, 8], grade: cnc, vehicles: true }
+  - { id: rejroom, type: rejected, rect: [19, 31, 9, 9], grade: cnc, vehicles: true }
+  # производство: шлюз для материалов, чистый коридор и помещения по ходу процесса с запада на восток
+  - { id: mal, type: airlock.material, rect: [27, 9, 4, 4], grade: D }
+  - { id: clean, type: corridor.clean, rect: [30, 9, 30, 4], grade: D }
+  - { id: dispensing, type: dispensing, rect: [27, 0, 8, 10], grade: D }
+  - { id: granulation, type: granulation, rect: [34, 0, 9, 10], grade: D }
+  - { id: blending, type: blending, rect: [42, 0, 7, 10], grade: D }
+  - { id: compression, type: compression, rect: [48, 0, 8, 10], grade: D }
+  - { id: washing, type: washing, rect: [55, 0, 5, 10], grade: D }
+  - { id: packaging, type: packaging, rect: [27, 12, 24, 10], grade: D }
+  - { id: gowning, type: airlock.people, rect: [50, 12, 4, 10], grade: D }
+  - { id: bulk, type: bulk, rect: [53, 12, 7, 10], grade: D }
+  # крыло покрытия (Б7д): чистый коридор от конца прежнего и помещение покрытия над ним
+  - { id: clean-e, type: corridor.clean, rect: [59, 9, 12, 4], grade: D }
+  - { id: coating, type: coating, rect: [59, 1, 8, 9], grade: D }
+  - { id: capsulation, type: capsulation, rect: [59, 12, 12, 10], grade: D, unfitted: true }
+  # вне классов: общий коридор и помещения к югу от него
+  - { id: hall, type: corridor, rect: [27, 21, 33, 4], grade: cnc }
+  - { id: lab, type: lab, rect: [27, 24, 11, 16], grade: cnc }
+  - { id: office, type: office, rect: [37, 24, 5, 16], grade: cnc }
+  # мастерская техслужбы со складом ЗИП — отдельно от производственных зон (GMP ЕАЭС, ч. I, п. 3.32)
+  - { id: workshop, type: workshop, rect: [41, 24, 7, 16], grade: cnc }
+  - { id: amenities, type: amenities, rect: [47, 24, 5, 16], grade: cnc }
+  - { id: changing, type: changing, rect: [51, 24, 9, 16], grade: cnc }
+doors:
+  # рампы — в западной стене; ворота пробоотборной, холода и отклонённого — для техники
+  - { at: [0, 4], len: 3, along: z, kind: dock }
+  - { at: [0, 33], len: 3, along: z, kind: dock }
+  - { at: [20, 8], len: 2, along: x, kind: gate }
+  - { at: [23, 4], len: 1, along: x, kind: door }
+  - { at: [19, 27], len: 2, along: z, kind: gate }
+  - { at: [19, 34], len: 2, along: z, kind: gate }
+  # шлюз для материалов: со склада — двойная дверь, в чистый коридор — только для материалов
+  - { at: [27, 10], len: 2, along: z, kind: double }
+  - { at: [30, 10], len: 2, along: z, kind: double, materials: true }
+  # помещения производства — из чистого коридора; у мойки — вход грязного и выход чистого
+  - { at: [31, 9], len: 2, along: x, kind: double }
+  - { at: [37, 9], len: 2, along: x, kind: double }
+  - { at: [44, 9], len: 2, along: x, kind: double }
+  - { at: [51, 9], len: 2, along: x, kind: double }
+  - { at: [56, 9], len: 1, along: x, kind: door }
+  - { at: [58, 9], len: 1, along: x, kind: door }
+  - { at: [45, 12], len: 2, along: x, kind: double }
+  - { at: [55, 12], len: 2, along: x, kind: double }
+  # крыло покрытия: из чистого коридора — в коридор крыла, из него — в покрытие
+  - { at: [59, 10], len: 2, along: z, kind: double }
+  - { at: [62, 9], len: 2, along: x, kind: double }
+  - { at: [62, 12], len: 2, along: x, kind: double }
+  # шлюз для людей: из общего коридора — в чистый
+  - { at: [51, 12], len: 1, along: x, kind: door }
+  - { at: [52, 21], len: 1, along: x, kind: door }
+  # проём для ленты ящиков из упаковки к месту паллетирования на складе
+  - { at: [27, 16], len: 1, along: z, kind: hatch }
+  # общий коридор: со склада, в лабораторию, комнату мастера, мастерскую, комнату отдыха, гардероб; вход в здание — через гардероб
+  - { at: [27, 22], len: 2, along: z, kind: double }
+  - { at: [31, 24], len: 1, along: x, kind: door }
+  - { at: [39, 24], len: 1, along: x, kind: door }
+  - { at: [43, 24], len: 2, along: x, kind: double }
+  - { at: [49, 24], len: 1, along: x, kind: door }
+  - { at: [54, 24], len: 1, along: x, kind: door }
+  - { at: [55, 39], len: 2, along: x, kind: double }

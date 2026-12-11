@@ -1,7 +1,7 @@
 // Состояние завода и обмен с движком (docs/02-architecture.md, §1, §3, §7; docs/specs/2026-10-engine.md). Состояние —
 // обычный сериализуемый объект: сохранение — его снимок со схемой и миграциями (ADR студии 0004). Сущности — словари с
 // ключами-строками (`L12`, `U77`): обход идёт в порядке вставки, поэтому детерминирован.
-import type { Attr, Dept, DevClass, FcMethod, HeadId, Id, IncidentRoot, LetterSeen, OvertimeMode, Plant, SeatId, TaskKind, ZoneKind } from '../content/types';
+import type { Attr, Dept, DevClass, FcMethod, HeadId, Id, IncidentRoot, Letter, LetterSeen, OvertimeMode, Plant, SeatId, TaskKind, ZoneKind } from '../content/types';
 import type { Agenda } from './core/agenda';
 import type { EquipOp } from './equip';
 import type { BuildError, BuildOp } from './site/edit';
@@ -2882,7 +2882,7 @@ export type Notice =
   | { kind: 'cashLow'; balance: number }
   /** срок сценария прошёл (Б9): итог целей — src/engine/goals.ts */
   /** пришло письмо сценария (Б9) */
-  | { kind: 'letter'; id: Id; from: 'mentor' | 'distributor' | 'supplier' | 'qa' }
+  | { kind: 'letter'; id: Id; from: Letter['from'] }
   | { kind: 'scenarioEnd' }
   /**
    * переход кампании (Б9, шаг 4): из какого сценария в какой, достроено ли крыло следующего или выданы деньги на него,

@@ -20,7 +20,7 @@ import { carryPairs, seedContracts, specPairs } from './partners';
 import { liveOf } from './docs';
 import { coldOf } from './places';
 import { planOf } from './plant';
-import { levelOf, siteErrors } from './site/checks';
+import { levelOf, setupErrors } from './site/checks';
 import { hullPrice, roomPrice } from './site/edit';
 import { unitPrice } from './site/units';
 import { createLot, findSlot } from './stock';
@@ -113,8 +113,8 @@ export function wingOf(db: ContentDb, plan: SitePlan, want: Plant): { plan?: Sit
       return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
     });
   });
-  const errors = overlap ? ['overlap'] : siteErrors(db, next).filter(e => levelOf(e) !== 'yellow');
-  return errors.length === 0 ? { plan: next, rooms, equipment, instruments, hull } : { rooms, equipment, instruments, hull };
+  if (overlap || setupErrors(db, next).some(e => levelOf(e) !== 'yellow')) return { rooms, equipment, instruments, hull };
+  return { plan: next, rooms, equipment, instruments, hull };
 }
 
 /**
@@ -195,8 +195,8 @@ export function carry(db: ContentDb, s: PlantState, notices: Notice[]) {
       hired++;
     }
   }
-  // касса — до стартовой следующего
-  const grant = Math.max(0, next.cash - s.cash.balance);
+  // касса — до стартовой следующего, смета достройки остаётся сверх стартового остатка
+  const grant = Math.max(0, next.cash - (s.cash.balance - paid));
   if (grant > 0) post(s, grant, 'grant');
   // материалы запаса, которых на складе нет, — его количеством
   const near = plan.slot[plan.byKind.staging[0].id];

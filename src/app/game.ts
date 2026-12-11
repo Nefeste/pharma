@@ -736,7 +736,7 @@ export class Game {
     const h = this.store.get();
     const v = h.letters.view;
     if (!v) return;
-    const on: Record<string, boolean> = { lab: h.lab.open, morning: h.morning.open, goals: h.goals.open, cash: h.cash.open, dossier: h.dossier.open, card: !!this.selected };
+    const on: Record<string, boolean> = { lab: h.lab.open, morning: h.morning.open, goals: h.goals.open, cash: h.cash.open, dossier: h.dossier.open, card: !!this.selected, portfolio: h.portfolio.open };
     for (const r of v.rows) {
       if (!r.seen || !on[r.seen] || this.seenSent.has(r.id)) continue;
       if (r.seen === 'dossier' && r.go && 'dossier' in r.go && h.dossier.batch !== r.go.dossier) continue;
@@ -1741,6 +1741,7 @@ export class Game {
       // закрыто — вида нет: открытое снова ждёт свежего, а не показывает прежний
       this.store.set({ portfolio: open ? { ...p, open } : { open }, ...(open ? { ...this.rightClosed(), inv: { open: false }, ref: { ...this.store.get().ref, open: false }, kpi: { ...this.store.get().kpi, open: false }, ...this.policiesClosed(), ...this.sopClosed() } : {}), ...(open && this.store.get().gantt.open ? this.ganttClosed() : {}) });
       this.sendViews();
+      if (open) this.seenLetters();
     },
     projectStart: product => this.send({ kind: 'project', op: 'start', product }),
     projectStop: id => this.send({ kind: 'project', op: 'stop', id }),

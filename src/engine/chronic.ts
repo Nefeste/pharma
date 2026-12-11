@@ -27,11 +27,24 @@ export function newChronic(db: ContentDb, s: PlantState, zero = 0) {
   s.chronic = { root, day, shift, steps, ...(person ? { person } : {}) };
 }
 
+/** Нерешённая причина остаётся у завода и после перехода в сценарий без своего корня. */
+function chronicDefinition(db: ContentDb, s: PlantState) {
+  const current = db.scenarios[s.scenario].chronic;
+  if (current) return current;
+  const previous = s.story.campaign?.from ?? [];
+  for (let i = previous.length - 1; i >= 0; i--) {
+    const def = db.scenarios[previous[i]]?.chronic;
+    if (def) return def;
+  }
+  return undefined;
+}
+
 /** Смещение у новой партии (корень `api` или `both`): материал и изготовитель корня, с его дня — свойство сдвинуто. */
 export function driftLot(db: ContentDb, s: PlantState, lot: Lot) {
   const c = s.chronic;
-  const def = db.scenarios[s.scenario].chronic;
-  if (!c || !def || c.root === 'lube' || c.fixed !== undefined) return;
+  if (!c) return;
+  const def = chronicDefinition(db, s);
+  if (!def || c.root === 'lube' || c.fixed !== undefined) return;
   const d = def.drift;
   if (lot.material !== d.material || lot.maker !== d.maker || momentOf(s.start, s.t).day < c.day) return;
   // паспорт показывает правду: изготовитель измерил свою партию (спецификация завода размер частиц не проверяет)
@@ -45,8 +58,9 @@ export function driftLot(db: ContentDb, s: PlantState, lot: Lot) {
  */
 export function habitParams(db: ContentDb, s: PlantState, st: RecipeStage, rec: StageRecord, people: readonly string[]) {
   const c = s.chronic;
-  const def = db.scenarios[s.scenario].chronic;
-  if (!c || !def || c.root === 'api' || !c.person || c.until !== undefined || !people.includes(c.person)) return;
+  if (!c) return;
+  const def = chronicDefinition(db, s);
+  if (!def || c.root === 'api' || !c.person || c.until !== undefined || !people.includes(c.person)) return;
   const p = st.params.find(x => x.id === def.habit.param);
   if (!p || p.step === undefined || rec.params[p.id] === undefined) return;
   rec.params[p.id] += c.steps * p.step;
@@ -64,8 +78,9 @@ export function habitCured(s: PlantState, people: readonly string[] | undefined)
  */
 export function driftFixed(db: ContentDb, s: PlantState, maker: string) {
   const c = s.chronic;
-  const def = db.scenarios[s.scenario].chronic;
-  if (!c || !def || c.root === 'lube' || c.fixed !== undefined || def.drift.maker !== maker) return;
+  if (!c) return;
+  const def = chronicDefinition(db, s);
+  if (!def || c.root === 'lube' || c.fixed !== undefined || def.drift.maker !== maker) return;
   if (momentOf(s.start, s.t).day < c.day) return;
   c.fixed = s.t;
 }

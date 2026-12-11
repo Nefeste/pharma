@@ -2,7 +2,7 @@
 // docs/10-domain.md, §4): правила — функции движка (src/engine/site/checks.ts, Б7а), здесь — их слова. Ошибка
 // останавливает сборку базы.
 import type { ContentDb } from '../../src/content/types';
-import { type SiteError, type SiteThing, siteErrors } from '../../src/engine/site/checks';
+import { type SiteError, type SiteThing, setupErrors } from '../../src/engine/site/checks';
 
 const thingText = (t: SiteThing) => (t.kind === 'room' ? `помещение ${t.id}` : t.kind === 'slot' ? `место ${t.id}` : t.kind === 'post' ? `пост ${t.id}` : `рампа ${t.id}`);
 
@@ -73,5 +73,5 @@ export function siteErrorText(e: SiteError): string {
 }
 
 export function planErrors(db: ContentDb, plantId: string): string[] {
-  return siteErrors(db, db.plants[plantId]).map(e => `план ${plantId}: ${siteErrorText(e)}`);
+  return setupErrors(db, db.plants[plantId]).map(e => `план ${plantId}: ${siteErrorText(e)}`);
 }

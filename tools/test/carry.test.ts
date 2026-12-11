@@ -25,7 +25,8 @@ describe('переход кампании', () => {
   test('следующий — сценарий 2; до конца срока — отказ; у свежего завода сутки сценария — от его даты', () => {
     expect(nextScenario(db, 'scn.c1')?.id).toBe('scn.c2');
     expect(nextScenario(db, 'scn.c2')?.id).toBe('scn.c3');
-    expect(nextScenario(db, 'scn.c3')).toBeUndefined();
+    expect(nextScenario(db, 'scn.c3')?.id).toBe('scn.c4');
+    expect(nextScenario(db, 'scn.c4')).toBeUndefined();
     const s = newPlant(db, { scenario: 'scn.c1' });
     expect(scnZero(db, s)).toBe(0);
     expect(carryBlock(db, s)).toBe('notEnded');

@@ -1,0 +1,49 @@
+// Д2, шаг 1. Кампания → «Капсулы» → выбор места → письмо заказчика → «Портфель».
+import { join } from 'node:path';
+import { openGame } from './e2e-build.mjs';
+
+export async function c4Part({ browser, port, out, ok, fail, errors, requests, q }) {
+  const { ctx, page } = await openGame({ browser, port, errors, requests, q, scn: null });
+  const letter = 'let.c4.start';
+  try {
+    const cards = page.locator('[data-test=campaign-tile]');
+    const card = cards.nth(3);
+    if (await card.getAttribute('data-scenario') !== 'scn.c4' || !(await card.innerText()).includes('Капсулы')) {
+      throw new Error('«Капсулы» не на четвёртом месте в кампании');
+    }
+    await page.screenshot({ path: join(out, 'c4-campaign.png') });
+    await card.locator('[data-test=campaign-start]').click();
+    await page.waitForSelector('[data-test=seats-take]');
+    const seats = await page.locator('[data-test=seat-tile]:enabled').evaluateAll(tiles => tiles.map(tile => tile.dataset.seat));
+    if (seats.join(',') !== 'director,production,quality') throw new Error(`Доступные места: ${seats.join(', ')}`);
+
+    await page.locator('[data-test=seat-tile][data-seat=director]').click();
+    await page.locator('[data-test=seats-take]').click();
+    const note = page.locator(`[data-test=letter][data-letter="${letter}"]`);
+    const row = page.locator(`[data-test=letter-row][data-letter="${letter}"]`);
+    await note.waitFor();
+    if (!(await note.innerText()).includes('Подготовка капсульной линии') || !(await row.innerText()).includes('Заказчик')) {
+      throw new Error('Письмо заказчика не показано');
+    }
+    const plan = await page.evaluate(() => {
+      const p = window.__game.world.plan;
+      return { room: p.rooms.some(r => r.type === 'capsulation'), machine: p.equipment.some(e => e.type === 'eq.encapsulator') };
+    });
+    if (!plan.room || plan.machine) throw new Error(`Стартовый план: ${JSON.stringify(plan)}`);
+    await page.screenshot({ path: join(out, 'c4-letter.png') });
+
+    await note.locator('[data-test=letter-show]').click();
+    const product = page.locator('[data-test=portfolio] [data-test=portfolio-row][data-product="prd.fluconazole150"]');
+    await product.waitFor();
+    if (!(await product.locator('[data-test=portfolio-gap][data-kind=unit]').innerText()).includes('Капсулирование')) {
+      throw new Error('В «Портфеле» нет названия помещения капсулирования');
+    }
+    await page.waitForFunction(id => window.__game.store.get().letters.view?.rows.some(r => r.id === id && r.end?.how === 'done'), letter);
+    await page.screenshot({ path: join(out, 'c4-portfolio.png') });
+    ok('«Капсулы»: четвёртый сценарий, три места, пустое помещение и письмо заказчика ведёт в «Портфель»');
+  } catch (error) {
+    fail(`«Капсулы»: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    await ctx.close();
+  }
+}

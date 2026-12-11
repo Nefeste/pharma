@@ -935,8 +935,17 @@ export interface Plant {
   zones: { id: string; kind: ZoneKind; rect: [number, number, number, number]; grid: [number, number] }[];
   /** ряды стеллажей: начало ряда, секций, ярусов; проход — с севера (`n`, меньше z) или с юга (`s`) */
   racks: { id: string; x: number; z: number; bays: number; levels: number; face: 'n' | 's' }[];
-  /** помещение: прямоугольник со стенами, класс, можно ли туда технике, рабочая точка (нет — середина) */
-  rooms: { id: string; type: string; rect: [number, number, number, number]; grade: 'D' | 'cnc'; vehicles: boolean; at?: [number, number]; floor: number }[];
+  /** Помещение плана. `unfitted` разрешает выдать его пустым на старте сценария. */
+  rooms: {
+    id: string;
+    type: string;
+    rect: [number, number, number, number];
+    grade: 'D' | 'cnc';
+    vehicles: boolean;
+    at?: [number, number];
+    floor: number;
+    unfitted?: true;
+  }[];
   /**
    * двери — клетки на стене: первая клетка (номера клеток), сколько клеток, вдоль какой оси идёт стена, вид; дверь только
    * для материалов (внутренняя дверь шлюза для материалов) — люди через неё не ходят
@@ -1448,7 +1457,7 @@ export type LetterDone =
   | { kind: 'unloaded' | 'sampled' | 'lotDecided' | 'released' | 'shipped' | 'order' | 'stageDone' | 'packed' | 'assessed' | 'delivered' | 'read' }
   | { kind: 'seen'; what: LetterSeen };
 
-export type LetterSeen = 'lab' | 'dossier' | 'morning' | 'goals' | 'cash' | 'card';
+export type LetterSeen = 'lab' | 'dossier' | 'morning' | 'goals' | 'cash' | 'card' | 'portfolio';
 
 /** На что показывает письмо — вещь, которую движок находит в час прихода. */
 export type LetterShows = 'scenarioPo' | 'poLot' | 'qaBatch' | 'playerBatch' | 'nextOrder' | 'event';
@@ -1460,7 +1469,7 @@ export type LetterShows = 'scenarioPo' | 'poLot' | 'qaBatch' | 'playerBatch' | '
 export interface Letter {
   id: Id;
   scenario: Id;
-  from: 'mentor' | 'distributor' | 'supplier' | 'qa';
+  from: 'mentor' | 'distributor' | 'supplier' | 'qa' | 'customer';
   n: number;
   when: LetterWhen;
   done: LetterDone;

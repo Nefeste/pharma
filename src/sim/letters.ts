@@ -32,7 +32,7 @@ export interface LetterFacts {
 }
 
 /** Куда ведёт «Показать»: вещь на полу или карточка, панель окна, досье серии. */
-export type LetterGo = { thing: Thing } | { panel: 'lab' | 'morning' | 'goals' } | { dossier: number };
+export type LetterGo = { thing: Thing } | { panel: 'lab' | 'morning' | 'goals' | 'portfolio' } | { dossier: number };
 
 export interface LetterRow {
   id: Id;

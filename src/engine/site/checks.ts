@@ -253,6 +253,11 @@ export function siteErrors(db: ContentDb, plant: Plant): SiteError[] {
   return out;
 }
 
+/** Проверки стартовой планировки. Пустое помещение из сценария получит свои красные замечания уже в игре. */
+export function setupErrors(db: ContentDb, plant: Plant): SiteError[] {
+  return siteErrors(db, plant).filter(e => e.code !== 'need' || !plant.rooms.some(r => r.id === e.room && r.unfitted));
+}
+
 /**
  * Чего помещению не хватает (Б7в; геймдизайн, §3.3: «помещение без нужного строится, но не работает»): помещению типа
  * стадии карты — оборудования классов стадии и приборов МОК её испытаний; помещению с зоной хранения — датчика условий

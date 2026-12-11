@@ -117,7 +117,8 @@ npm run e2e                        # after build: the game in headless Chromium;
                                    # at risk (e2e-c2.mjs, c2.png; `--long 1` — «До утра» to the result, ~50 min),
                                    # scenario 3 — its start, the QA head's letter, the first OOS, the dissolution chart
                                    # (e2e-c3.mjs, c3.png; `--long 1` — seed 7 as director to a lot rejected
-                                   # by particle size, ~5 min), the chronicle — the meeting's line, a day, a week
+                                   # by particle size, ~5 min), scenario 4 — its start and the customer letter to
+                                   # the Portfolio (e2e-c4.mjs), the chronicle — the meeting's line, a day, a week
                                    # and a year, a batch's record, the
                                    # saved text file (e2e-chron.mjs, chron.png), the sound — silent before the first
                                    # press, a letter, a click, captions, an autopause, the meeting, volume 0, `shot`
@@ -131,7 +132,7 @@ npm run e2e                        # after build: the game in headless Chromium;
                                    # keys.png);
                                    # frames are not drawn during fast-forward (`fastff`);
                                    # `-- --only main|week|memo|capa|jobs|
-                                   # launch|forecast|sop|mrp|edits|build|equip|route|sources|portfolio|c1|c2|c3|chronicle|
+                                   # launch|forecast|sop|mrp|edits|build|equip|route|sources|portfolio|c1|c2|c3|c4|chronicle|
                                    # sound|brand|lang|saves|carry|keys`
 node tools/app/before-after.mjs --before <dir>  # after e2e: the panels before and after → out/before-after.png
 npm run sound                      # the window and event sounds from formulas → assets/audio/*.wav and its LICENSES.md;

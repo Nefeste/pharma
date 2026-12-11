@@ -66,7 +66,7 @@ export function projectDocs(db: ContentDb, product: Id): { materials: Id[]; meth
  * нём; годного прибора лаборатории под методику спецификаций; одобренной пары у исходного или упаковочного материала.
  * Пусто — завод готов. Только записи завода: план, записи активов и пар.
  */
-export type Gap = { kind: 'room'; type: string } | { kind: 'unit'; type: Id; room: string } | { kind: 'inst'; type: Id } | { kind: 'pair'; material: Id };
+export type Gap = { kind: 'room'; type: string } | { kind: 'unit'; type: Id; roomType: string } | { kind: 'inst'; type: Id } | { kind: 'pair'; material: Id };
 
 export function gapsOf(db: ContentDb, s: PlantState, product: Id): Gap[] {
   const d = live(db, s);
@@ -80,7 +80,7 @@ export function gapsOf(db: ContentDb, s: PlantState, product: Id): Gap[] {
       continue;
     }
     if (rooms.some(x => !stageUnfit(d, s, st, x.id) && st.equipment.every(t => plant.equipment.some(e => e.room === x.id && e.type === t)))) continue;
-    for (const t of st.equipment) if (!plant.equipment.some(e => e.type === t && rooms.some(x => x.id === e.room) && !unfit(d, s, e.id))) out.push({ kind: 'unit', type: t, room: rooms[0].id });
+    for (const t of st.equipment) if (!plant.equipment.some(e => e.type === t && rooms.some(x => x.id === e.room) && !unfit(d, s, e.id))) out.push({ kind: 'unit', type: t, roomType: st.room });
   }
   // лаборатория: под каждую методику спецификации балка и материалов с прибором — годный прибор
   const bulk = d.materials[r.bulk]?.spec;

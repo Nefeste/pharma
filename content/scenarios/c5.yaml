@@ -1,0 +1,12 @@
+# Д3. «Инспекция»: завод «Капсул», после максимального срока договора и межсезонья.
+id: scn.c5
+base: scn.c4
+name: { ru: Инспекция, en: Inspection }
+campaign: 5
+teaches: { ru: 'подготовка к инспекции', en: 'preparing for an inspection' }
+start: { date: 2031-06-16, hour: 7 }
+seed: 20310616
+seats: [director, quality, supply]
+firstDelivery: null
+inspection: { months: 6 }
+goals: []

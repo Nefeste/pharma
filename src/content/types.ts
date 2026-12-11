@@ -297,6 +297,8 @@ export interface Scenario {
   customers: Id[];
   /** Разовая поставка сценария, срок в сутках от старта игрока. */
   firstDelivery?: { customer: Id; sku: Id; cases: number; days: number };
+  /** Подготовка к инспекции (Д3): месяцев от старта игрока до запланированного визита. */
+  inspection?: { months: number };
   staff: StaffRow[];
   vehicles: { type: Id; n: number }[];
   orders: StartOrder[];
@@ -1462,7 +1464,7 @@ export type LetterDone =
 export type LetterSeen = 'lab' | 'dossier' | 'morning' | 'goals' | 'cash' | 'card' | 'portfolio';
 
 /** На что показывает письмо — вещь, которую движок находит в час прихода. */
-export type LetterShows = 'scenarioPo' | 'poLot' | 'qaBatch' | 'playerBatch' | 'nextOrder' | 'firstDelivery' | 'event';
+export type LetterShows = 'scenarioPo' | 'poLot' | 'qaBatch' | 'playerBatch' | 'nextOrder' | 'firstDelivery' | 'inspection' | 'event';
 
 /**
  * Письмо сценария (Б9; геймдизайн, §17, §26.3): от кого, номер по порядку в панели, когда приходит, чем кончается, на

@@ -75,6 +75,7 @@ import { c1Part } from './e2e-c1.mjs';
 import { c2Part } from './e2e-c2.mjs';
 import { c3Part } from './e2e-c3.mjs';
 import { c4Part } from './e2e-c4.mjs';
+import { c5Part } from './e2e-c5.mjs';
 import { chronPart } from './e2e-chron.mjs';
 import { soundPart } from './e2e-sound.mjs';
 import { brandPart } from './e2e-brand.mjs';
@@ -329,6 +330,7 @@ try {
   if (only === '' || only === 'c2') await c2Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1'), long: arg('long', '') === '1' });
   if (only === '' || only === 'c3') await c3Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1'), long: arg('long', '') === '1' });
   if (only === '' || only === 'c4') await c4Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
+  if (only === '' || only === 'c5') await c5Part({ browser, port, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'chronicle') await chronPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'sound') await soundPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'brand') await brandPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });

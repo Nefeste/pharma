@@ -5,6 +5,7 @@ import type { ContentDb } from '../content/types';
 import { carryBlock, nextScenario } from '../engine/carry';
 import { type GoalProgress, goalSpan, goalsNow } from '../engine/goals';
 import type { PlantState } from '../engine/types';
+import { inspectionView } from './inspection';
 
 export interface GoalsQuery {
   view: 'goals';
@@ -17,6 +18,7 @@ export interface GoalsView {
   from: number;
   to?: number;
   ended: boolean;
+  inspection?: NonNullable<ReturnType<typeof inspectionView>>;
   /** следующий сценарий кампании (Б9, шаг 4) и почему перейти нельзя — срок идёт или следующий уже начался */
   next?: { id: string; block?: string };
 }
@@ -25,5 +27,6 @@ export function goalsView(db: ContentDb, s: PlantState): GoalsView {
   const { from, to } = goalSpan(db, s);
   const nx = nextScenario(db, s.scenario);
   const block = nx ? carryBlock(db, s) : undefined;
-  return { view: 'goals', ...goalsNow(db, s), from, ...(to !== undefined ? { to } : {}), ...(nx ? { next: { id: nx.id, ...(block ? { block } : {}) } } : {}) };
+  const inspection = inspectionView(db, s);
+  return { view: 'goals', ...goalsNow(db, s), from, ...(to !== undefined ? { to } : {}), ...(nx ? { next: { id: nx.id, ...(block ? { block } : {}) } } : {}), ...(inspection ? { inspection } : {}) };
 }

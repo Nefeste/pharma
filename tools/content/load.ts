@@ -1276,6 +1276,7 @@ function convert(raw: Raw, errors: string[]): Omit<ContentDb, 'hash'> {
     if (l.shows === 'firstDelivery' || ('first' in l.when && l.when.first === 'deliveryReady')) {
       need(sc?.firstDelivery, `${where}: у сценария нет разовой поставки`);
     }
+    if (l.shows === 'inspection') need(sc?.inspection, `${where}: у сценария нет даты инспекции`);
     if (l.shows === 'scenarioPo' && sc) need(sc.orders?.some(o => o.at !== undefined), `${where}: у сценария нет фуры с часом`);
     if (l.from !== 'mentor') need(l.gives === undefined, `${where}: отделы передаёт только наставник`);
     letters[l.id] = { ...l, when: 'day' in l.when ? { day: l.when.day, at: Number(l.when.at.slice(0, 2)) * 3600 + Number(l.when.at.slice(3)) * 60, ...(l.when.unless ? { unless: l.when.unless } : {}) } : l.when } as Letter;

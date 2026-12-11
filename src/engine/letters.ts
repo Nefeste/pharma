@@ -98,6 +98,7 @@ function find(s: PlantState, shows: LetterShows): string | undefined {
         .filter(o => o.status === 'open')
         .sort((a, b) => a.due - b.due || (a.id < b.id ? -1 : 1))[0]?.id;
     case 'event':
+    case 'inspection':
       return undefined;
   }
 }

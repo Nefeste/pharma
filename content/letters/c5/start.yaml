@@ -1,0 +1,9 @@
+# Д3. ООК приглашает сверить записи завода перед визитом.
+id: let.c5.start
+scenario: scn.c5
+from: qa
+n: 1
+when: { start: true }
+shows: inspection
+done: { kind: seen, what: goals }
+review: draft

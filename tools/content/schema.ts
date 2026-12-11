@@ -257,6 +257,7 @@ export const scenario = z.strictObject({
    */
   campaign: z.number().int().min(1).max(8).optional(),
   firstDelivery: z.strictObject({ customer: id, sku: id, cases: z.number().int().positive(), days: z.number().int().min(1).max(730) }).optional(),
+  inspection: z.strictObject({ months: z.number().int().min(1).max(12) }).optional(),
   teaches: text.optional(),
   warm: z.number().int().min(0).max(14).default(0),
   launched: z.array(id).default([]),
@@ -1423,7 +1424,7 @@ export const letter = z
       kind: z.enum(['unloaded', 'sampled', 'lotDecided', 'released', 'shipped', 'order', 'stageDone', 'packed', 'assessed', 'delivered', 'read', 'seen']),
       what: z.enum(['lab', 'dossier', 'morning', 'goals', 'cash', 'card', 'portfolio']).optional(),
     }),
-    shows: z.enum(['scenarioPo', 'poLot', 'qaBatch', 'playerBatch', 'nextOrder', 'firstDelivery', 'event']).optional(),
+    shows: z.enum(['scenarioPo', 'poLot', 'qaBatch', 'playerBatch', 'nextOrder', 'firstDelivery', 'inspection', 'event']).optional(),
     gives: z.array(z.enum(['plan', 'mes', 'maint', 'qa', 'qc', 'supply', 'wms'])).optional(),
     review,
   })

@@ -2,7 +2,8 @@
 // за время на нём (3е), вчера в цифрах, одна главная потеря, одна подсказка; что было с прошлой планёрки; что ждёт сейчас. Большое окно поверх карты с
 // вопросом в заголовке. Вид собирает поток расчёта (src/sim/report.ts) без слов и без истины; слова — отсюда.
 import { press } from './press';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { SymbolIcon } from './Symbol';
 import { devLevers, heldLevers, mainLevers, resignLevers, riskLevers, uncoveredLevers, wasteLevers } from '../app/levers';
 import { spotName } from '../app/losses';
 import type { Id, PartType, Plant, Scenario } from '../content/types';
@@ -114,10 +115,10 @@ function HeadsBlock({ list, hud, actions, close }: { list: readonly HeadDay[]; h
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children, anchor }: { title: string; children: ReactNode; anchor?: string }) {
   return (
     <>
-      <div className="msec">{title}</div>
+      <div className="msec" data-test={anchor && `morning-${anchor}`}>{title}</div>
       {children}
     </>
   );
@@ -560,6 +561,27 @@ function CapaMeet({ c, start, go }: { c: CapaMeeting; start: Ymd; go: (t: Thing 
 const part = (x?: number) => (x === undefined ? T.floor.none : pctText(Math.min(x, 10000)));
 
 export function Morning({ v, day, start, plant, pause, actions, hud, scenario }: { v?: MorningView; day: number; start: Ymd; plant: Plant; pause: boolean; actions: Actions; hud: Hud; scenario?: Scenario }) {
+  const body = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+    title.current?.focus({ preventScroll: true });
+  }, [day]);
+  const jump = (key: string) => {
+    const target = body.current?.querySelector<HTMLElement>(`[data-test="morning-${key}"]`);
+    if (!target) return;
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start' });
+  };
+  const w = T.morning;
+  const links = [['summary', w.overview], ['yesterday', w.yesterdayLink], ['events', w.events], ['daily', w.planLink], ['now', w.queues]];
+  const totals = v && [
+    { key: 'asks', name: w.decisions, count: v.asks.length },
+    { key: 'materials-late', name: w.lateItems, count: v.materials?.late.length ?? 0 },
+    { key: 'risk', name: w.riskOrders, count: v.risk.length },
+    { key: 'held', name: w.heldBatches, count: v.held.length },
+  ];
   const d = civilFromDays(day);
   const at = momentOf(d, 0);
   const yest = civilFromDays(day - 1);
@@ -581,16 +603,54 @@ export function Morning({ v, day, start, plant, pause, actions, hud, scenario }:
   return (
     <div className="morning panel" id="morning" role="dialog" aria-labelledby="morning-title" data-test="morning">
       <div className="phead">
-        <b id="morning-title">{T.morning.title(dateText(at))}</b>
+        <SymbolIcon name="morning" /><b ref={title} tabIndex={-1} id="morning-title">{T.morning.title(dateText(at))}</b>
         <span className="muted">{T.morning.question}</span>
         <button type="button" className="close" onClick={() => actions.closeMorning(false)} title={T.card.closeHint}>
           ✕
         </button>
       </div>
+      {v && <nav className="meeting-jumps" aria-label={w.button}>
+        {links.map(([key, label]) => <button key={key} type="button" data-jump={key} onClick={() => jump(key)}>{label}</button>)}
+        <button type="button" className="to-work" data-test="morning-live" onClick={() => {
+          close();
+          if (!hud.now.open) actions.toggleNow();
+        }}><SymbolIcon name="now" />{w.live}</button>
+      </nav>}
+      <div className="meeting-body" ref={body}>
       {!v ? (
         <div className="muted">{T.app.loading}</div>
       ) : (
         <>
+          <div className="meeting-totals" data-test="morning-summary">
+            {totals?.map(({ key, name, count }) => (
+              <button type="button" key={key} disabled={!count} data-jump={key} onClick={() => jump(key)}>
+                <b>{num(count)}</b><span>{name}</span>
+              </button>
+            ))}
+          </div>
+          {!v.first && (
+            <div className="mblock main" data-test="morning-main">
+              <div className="mhead">{T.morning.mainTitle}</div>
+              {v.main ? (
+                <>
+                  <div
+                    className={v.main.k === 'line' || (v.main.k === 'wait' && v.main.spot) ? 'go' : ''}
+                    {...press(v.main.k === 'line' ? go(lineMachine(plant, v.main.line, v.main.key).thing) : v.main.k === 'wait' && v.main.spot ? goSpot(v.main.spot) : undefined)}
+                    data-test="morning-main-go"
+                  >
+                    <b>{mainText(plant, v.main)}</b>
+                  </div>
+                  <div className="hint">
+                    <span className="muted">{T.morning.hintTitle}: </span>
+                    {hintOf(v.main)}
+                  </div>
+                  <Levers list={mainLevers(v.main, v.policy)} hud={hud} actions={actions} close={close} />
+                </>
+              ) : (
+                <div className="muted">{T.morning.noMain}</div>
+              )}
+            </div>
+          )}
           {v.chron > 0 ? (
             <button type="button" className="link" onClick={() => actions.showChronicle('day', 1)} data-test="morning-chron">
               {T.chronicle.morning(v.chron)}
@@ -716,34 +776,13 @@ export function Morning({ v, day, start, plant, pause, actions, hud, scenario }:
                     </ul>
                   )}
                 </div>
-                <div className="mblock main" data-test="morning-main">
-                  <div className="mhead">{T.morning.mainTitle}</div>
-                  {v.main ? (
-                    <>
-                      <div
-                        className={v.main.k === 'line' || (v.main.k === 'wait' && v.main.spot) ? 'go' : ''}
-                        {...press(v.main.k === 'line' ? go(lineMachine(plant, v.main.line, v.main.key).thing) : v.main.k === 'wait' && v.main.spot ? goSpot(v.main.spot) : undefined)}
-                        data-test="morning-main-go"
-                      >
-                        <b>{mainText(plant, v.main)}</b>
-                      </div>
-                      <div className="hint">
-                        <span className="muted">{T.morning.hintTitle}: </span>
-                        {hintOf(v.main)}
-                      </div>
-                      <Levers list={mainLevers(v.main, v.policy)} hud={hud} actions={actions} close={close} />
-                    </>
-                  ) : (
-                    <div className="muted">{T.morning.noMain}</div>
-                  )}
-                </div>
               </>
             )}
           </Section>
           <Section title={T.morning.heads}>
             <HeadsBlock list={v.heads} hud={hud} actions={actions} close={close} />
           </Section>
-          <Section title={T.morning.since}>
+          <Section title={T.morning.since} anchor="events">
             {v.deviations.length + v.decisions.length + v.maint.length + v.shipments.length + v.closed.length === 0 ? <div className="muted">{T.morning.nothing}</div> : null}
             <Rows
               title={T.morning.devTitle}
@@ -1017,12 +1056,13 @@ export function Morning({ v, day, start, plant, pause, actions, hud, scenario }:
           </Section>
         </>
       )}
+      </div>
       <div className="mfoot">
         <label title={T.morning.pauseHint}>
           <input type="checkbox" checked={pause} onChange={e => actions.setPause('morning', e.currentTarget.checked)} /> {T.morning.pause}
         </label>
         <span className="grow" />
-        <button type="button" onClick={() => actions.closeMorning(true)} data-test="morning-resume">
+        <button type="button" className="on" onClick={() => actions.closeMorning(true)} data-test="morning-resume">
           {T.morning.resume}
         </button>
         <button type="button" onClick={() => actions.closeMorning(false)}>

@@ -2,9 +2,11 @@
 // разделам: что, где, кто, сколько прошло и сколько по норме. Щелчок по строке — камера к месту работы и её карточка;
 // «Смотреть» — туда же и ×1, пока работа не кончится. Вид собирает поток расчёта (src/sim/now.ts), сколько прошло —
 // окно по своим часам.
+import { useLayoutEffect, useRef, useState } from 'react';
+import { SymbolIcon } from './Symbol';
 import { momentOf, type Ymd } from '../engine/core/calendar';
 import { clock, durText, named, num, T, whenText } from '../i18n';
-import { NOW_DEPTS, type NowRow } from '../sim/now';
+import { NOW_DEPTS, type NowDept, type NowRow } from '../sim/now';
 import { assetClass, workName } from './assets';
 import { db } from './db';
 import { TaskIcon } from './icons';
@@ -101,61 +103,78 @@ export function rowWhen(r: NowRow, t: number, start?: Ymd): string {
 
 export function Now({ hud, actions }: { hud: Hud; actions: Actions }) {
   const v = hud.now.view;
+  const w = T.now;
+  const [dept, setDept] = useState<NowDept>();
+  const body = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
+  useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [dept]);
+  const rows = v?.rows ?? [];
+  const groups = NOW_DEPTS.map(id => ({ id, rows: rows.filter(r => r.dept === id) }));
   return (
     <div className="stock panel nowp" id="now" role="dialog" aria-labelledby="now-title" data-test="now">
       <div className="phead">
-        <b id="now-title">{T.now.title}</b>
-        <span className="muted">{T.now.question}</span>
-        <button type="button" className="close" onClick={() => actions.toggleNow()} title={T.card.closeHint}>
-          ✕
-        </button>
+        <SymbolIcon name="now" /><b id="now-title" ref={title} tabIndex={-1}>{w.title}</b>
+        <span className="muted">{w.question}</span>
+        <button type="button" className="close" onClick={actions.toggleNow} title={T.card.closeHint}>✕</button>
       </div>
-      {!v ? <div className="muted">{T.app.loading}</div> : null}
-      {v && v.rows.length === 0 ? <div className="muted empty">{T.now.empty}</div> : null}
-      {v
-        ? NOW_DEPTS.filter(d => v.rows.some(r => r.dept === d)).map(d => (
-            <section key={d} className="nsec">
-              <div className="msec">{T.now.depts[d]}</div>
-              <ul className="nlist">
-                {v.rows
-                  .filter(r => r.dept === d)
-                  .map(r => (
-                    <li key={r.key} data-test="now-row" data-key={r.key} data-kind={r.kind} className={hud.watch?.key === r.key ? 'on' : ''}>
-                      <button type="button" className="nmain" onClick={() => r.thing && actions.show(r.thing)} disabled={!r.thing}>
-                        <span className="ntitle">
-                          <TaskIcon kind={r.kind} /> {rowTitle(r)}
-                        </span>
-                        <span className="muted small">
-                          {rowWho(r)}
-                          {r.crew ? (
-                            <span data-test="now-crew">
-                              {' · '}
-                              {T.now.crew(named(db?.shifts[r.crew]?.name, r.crew))}
-                            </span>
-                          ) : null}
-                          {r.over !== undefined ? (
-                            <span className="warn" data-test="now-over">
-                              {' · '}
-                              {T.now.over(clock(momentOf(hud.start, r.over).sec))}
-                            </span>
-                          ) : null}
-                        </span>
+      {v && <div className="filters shift-filters">
+        <button type="button" className={!dept ? 'on' : ''} data-dept="all" aria-pressed={!dept} onClick={() => setDept(undefined)}>
+          {w.all} · {rows.length}
+        </button>
+        {groups.filter(g => g.rows.length || g.id === dept).map(g =>
+          <button key={g.id} type="button" className={dept === g.id ? 'on' : ''} data-dept={g.id}
+            aria-pressed={dept === g.id} onClick={() => setDept(g.id)}>{w.depts[g.id]} · {g.rows.length}</button>)}
+      </div>}
+      <div className="now-body" ref={body}>
+        {!v && <div className="muted">{T.app.loading}</div>}
+        {v && !rows.length && <div className="muted empty">{w.empty}</div>}
+        {!!rows.length && dept && !rows.some(r => r.dept === dept) && <div className="muted empty">{w.noWork}</div>}
+        {groups.filter(g => g.rows.length && (!dept || g.id === dept)).map(g => (
+          <section key={g.id} className="nsec">
+            <div className="msec">{w.depts[g.id]}</div>
+            <ul className="nlist">
+              {g.rows.map(r => {
+                const watching = hud.watch?.key === r.key;
+                return (
+                  <li key={r.key} data-test="now-row" data-key={r.key} data-kind={r.kind} className={watching ? 'on' : ''}>
+                    <button type="button" className="nmain" onClick={e => r.thing && actions.follow(r.thing, e.currentTarget)}
+                      disabled={!r.thing} title={r.thing ? w.viewCard : undefined}>
+                      <span className="ntitle">
+                        <TaskIcon kind={r.kind} />{rowTitle(r)}
+                        {r.thing && <SymbolIcon name="pin" />}
+                      </span>
+                      <span className="muted small">
+                        {rowWho(r)}
+                        {r.crew && <span data-test="now-crew"> · {w.crew(named(db?.shifts[r.crew]?.name, r.crew))}</span>}
+                        {r.over !== undefined && <span className="warn" data-test="now-over"> · {w.over(clock(momentOf(hud.start, r.over).sec))}</span>}
+                      </span>
+                    </button>
+                    {r.kind === 'pack' && r.target !== undefined && r.target > 0 && r.done !== undefined &&
+                      <progress className="goal-gauge" aria-label={w.output} value={Math.min(r.done, r.target)} max={r.target} />}
+                    <div className="ntime">{rowWhen(r, hud.t, hud.start)}</div>
+                    <div className="work-actions">
+                      <button type="button" className={watching ? 'on' : ''} aria-pressed={watching}
+                        onClick={() => watching ? actions.unwatch() : actions.watch(r.key)}
+                        title={watching ? w.stopHint : w.watchHint} data-test="now-watch">
+                        <SymbolIcon name="now" />{watching ? w.stop : w.watch}
                       </button>
-                      <span className="ntime small">{rowWhen(r, hud.t, hud.start)}</span>
-                      <button type="button" onClick={() => actions.watch(r.key)} title={T.now.watchHint} data-test="now-watch">
-                        {T.now.watch}
-                      </button>
-                      {r.bn !== undefined ? (
-                        <button type="button" onClick={() => actions.openDossier(r.bn!)} title={T.dossier.hint} data-test="now-dossier">
-                          {T.dossier.button}
-                        </button>
-                      ) : null}
-                    </li>
-                  ))}
-              </ul>
-            </section>
-          ))
-        : null}
+                      {watching && <span className="muted small">{w.watchingNow} ×1</span>}
+                      {r.bn !== undefined && <button type="button" onClick={() => actions.openDossier(r.bn!)}
+                        title={T.dossier.hint} data-test="now-dossier">{T.dossier.button}</button>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+      {hud.morning.day !== undefined && !hud.morning.open &&
+        <button type="button" className="back-meeting" data-test="now-morning" onClick={() => {
+          actions.toggleNow();
+          actions.openMorning();
+        }}><SymbolIcon name="morning" />{w.back}</button>}
     </div>
   );
 }

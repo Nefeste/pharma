@@ -12,6 +12,7 @@ import type { SaView, SheetView } from '../sim/hours';
 import type { NowRow } from '../sim/now';
 import type { Admission, DocNow } from '../sim/people';
 import type { AssetInfo } from '../sim/places';
+import { SymbolIcon } from './Symbol';
 import { firstOf } from '../app/firsts';
 import type { Inside, LineMaterial } from '../sim/dossier';
 import type { CardView, Hist, Holds, PartInfo, RoomClean, Why } from '../sim/views';
@@ -435,7 +436,7 @@ function Why({ list, start }: { list: Why[]; start: Ymd }) {
   if (list.length === 0) return null;
   return (
     <>
-      <div className="csec">{T.card.why}</div>
+      <div className="csec" id="card-why" tabIndex={-1}>{T.card.why}</div>
       <ul className="why">
         {list.map((w, i) => (
           <li key={i}>{whyText(w, start)}</li>
@@ -448,7 +449,7 @@ function Why({ list, start }: { list: Why[]; start: Ymd }) {
 function History({ list, start, unit, parts = [], asset }: { list: Hist[]; start: Ymd; unit?: 'mass' | 'pcs'; parts?: readonly PartType[]; asset?: AssetInfo }) {
   return (
     <>
-      <div className="csec">{T.card.history}</div>
+      <div className="csec" id="card-history" tabIndex={-1}>{T.card.history}</div>
       {list.length === 0 ? (
         <div className="muted">{T.card.noHistory}</div>
       ) : (
@@ -596,6 +597,25 @@ function LineMaterials({ list }: { list: readonly LineMaterial[] }) {
 export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v: CardView; start: Ymd; plant: Plant; actions: Actions; hud: Hud; beside?: boolean; over?: boolean; watch?: NowRow }) {
   const c = v.card;
   const card = useRef<HTMLDivElement>(null);
+  const production = c.kind === 'unit' || c.kind === 'room' || c.kind === 'machine' || c.kind === 'equipment';
+  const watching = !!watch && hud.watch?.key === watch.key;
+  const watchButton = watch && <button type="button" className={watching ? 'on' : ''} aria-pressed={watching}
+    onClick={() => watching ? actions.unwatch() : actions.watch(watch.key)}
+    title={watching ? T.now.stopHint : T.now.watchHint} data-test="card-watch">
+    <SymbolIcon name="now" />{watching ? T.now.stop : T.now.watch}
+  </button>;
+  const selected = JSON.stringify(hud.selected);
+  useEffect(() => {
+    if (card.current) card.current.scrollTop = 0;
+  }, [selected]);
+  const jump = (section: string) => {
+    const panel = card.current;
+    const heading = panel?.querySelector<HTMLElement>('#card-' + section);
+    if (!heading || !panel) return;
+    const head = panel.querySelector<HTMLElement>('.cardhead');
+    panel.scrollTop = section === 'title' ? 0 : heading.offsetTop - (head?.offsetHeight ?? 0);
+    heading.focus({ preventScroll: true });
+  };
   useEffect(() => {
     if (hud.cardFocus?.section === 'title') {
       card.current?.querySelector<HTMLElement>('#card-title')?.focus({ preventScroll: true });
@@ -625,7 +645,19 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
       body = (
         <>
           <dl>
-            {lot ? (
+            <Row k={T.card.state}>
+              {lot ? (
+                <>
+                  <StatusIcon status={lot.status} tag={lot.tag} /> {T.status[lot.status]}
+                  {lot.since !== undefined ? <span className="muted"> {T.card.since(whenText(start, lot.since))}</span> : null}
+                </>
+              ) : (
+                T.card.pallet(c.unit)
+              )}
+            </Row>
+            <Row k={T.card.where}>
+              {placeText(c.where, plant)}
+              {lot ? (
               <Row k={T.card.supplier}>
                 {supplierText(lot.supplier)}
                 {lot.contract ? ` · ${lot.list ? T.card.byContractList(lot.contract) : T.card.byContract(lot.contract)}` : ''}
@@ -647,19 +679,7 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
                 </span>
               </Row>
             ) : null}
-            <Row k={T.card.state}>
-              {lot ? (
-                <>
-                  <StatusIcon status={lot.status} tag={lot.tag} /> {T.status[lot.status]}
-                  {lot.since !== undefined ? <span className="muted"> {T.card.since(whenText(start, lot.since))}</span> : null}
-                </>
-              ) : (
-                T.card.pallet(c.unit)
-              )}
-            </Row>
-            <Row k={T.card.where}>
-              {placeText(c.where, plant)}
-              {c.holds ? '' : ` · ${T.card.containers(c.containers)}`}
+            {c.holds ? '' : ` · ${T.card.containers(c.containers)}`}
             </Row>
             {c.holds ? <Row k={T.card.holdsLabel}>{holdsText(c.holds, c.containers, mat?.unit)}</Row> : null}
             {lot && mat ? (
@@ -684,7 +704,6 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
             ) : null}
           </dl>
           <Why list={c.why} start={start} />
-          <DossierButton n={c.lot?.batch} actions={actions} />
           {c.release ? (
             <ReleaseBlock r={c.release} hud={hud} actions={actions} />
           ) : (
@@ -721,12 +740,11 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
             ) : null}
             {c.stage ? <Row k={T.card.stage}>{T.stages[c.stage] ?? c.stage}</Row> : null}
           </dl>
+          <Why list={c.why} start={start} />
           {c.inside ? <InsideBlock x={c.inside} /> : null}
           {c.regimes ? <RegimesBlock g={c.regimes} start={start} actions={actions} /> : null}
           {c.knobs ? <KnobsBlock list={c.knobs} hud={hud} actions={actions} /> : null}
           {c.waste ? <WasteBlock w={c.waste} start={start} /> : null}
-          <DossierButton n={c.bn} actions={actions} />
-          <Why list={c.why} start={start} />
           {c.daily ? <DailyCard rows={c.daily} plant={plant} start={start} /> : null}
           {hud.selected ? <LoadBlock key={JSON.stringify(hud.selected)} hud={hud} thing={hud.selected} plant={plant} actions={actions} /> : null}
           {hud.selected ? <BottleBlock hud={hud} thing={hud.selected} actions={actions} /> : null}
@@ -759,18 +777,20 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
                 <span className="muted"> · {T.card.packingOf(docText('skus', c.sku))}</span>
               </Row>
             ) : null}
-            {c.asset ? <AssetRows a={c.asset} start={start} hud={hud} actions={actions} /> : null}
           </dl>
-          {c.parts.length ? <PartsBlock parts={c.parts} names={rec?.parts} machine={machineId(plant, c)} hud={hud} actions={actions} /> : null}
+          <Why list={c.why} start={start} />
           {c.kind === 'equipment' && c.inside ? <InsideBlock x={c.inside} /> : null}
           {c.kind === 'machine' && c.materials ? <LineMaterials list={c.materials} /> : null}
           {c.kind === 'machine' && c.speed ? <SpeedBlock v={c.speed} hud={hud} actions={actions} /> : null}
+          {c.asset && <>
+            <div className="csec" id="card-service" tabIndex={-1}>{T.card.service}</div>
+            <dl><AssetRows a={c.asset} start={start} hud={hud} actions={actions} /></dl>
+          </>}
+          {c.parts.length ? <PartsBlock parts={c.parts} names={rec?.parts} machine={machineId(plant, c)} hud={hud} actions={actions} /> : null}
           {c.kind === 'machine' && hud.selected ? <LoadBlock key={JSON.stringify(hud.selected)} hud={hud} thing={hud.selected} plant={plant} actions={actions} /> : null}
           {c.kind === 'machine' && hud.selected ? <LossBlock hud={hud} thing={hud.selected} plant={plant} actions={actions} /> : null}
           {c.kind === 'equipment' && c.regimes ? <RegimesBlock g={c.regimes} start={start} actions={actions} /> : null}
           {c.kind === 'equipment' && c.knobs ? <KnobsBlock list={c.knobs} hud={hud} actions={actions} /> : null}
-          <DossierButton n={c.bn} actions={actions} />
-          <Why list={c.why} start={start} />
           {c.daily ? <DailyCard rows={c.daily} plant={plant} start={start} /> : null}
           <WhoList rows={c.who} start={start} actions={actions} />
           <History list={c.history} start={start} parts={rec?.parts} asset={c.asset} />
@@ -914,13 +934,25 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
   // со слоем «Проблемы» (Б1к) — то, что не работает у вещи сейчас, теми же словами, что у значка на полу
   const andon = hud.layer === 'andon' && hud.selected ? hud.andon.view?.items.find(x => JSON.stringify(x.thing) === JSON.stringify(hud.selected)) : undefined;
   return (
-    <div className={`card panel${beside ? ' beside' : ''}${over ? ' over' : ''}`} ref={card} id="card" data-test="card">
+    <div className={`card panel${production ? ' production' : ''}${beside ? ' beside' : ''}${over ? ' over' : ''}`} ref={card} id="card" data-test="card">
       <div className="cardhead">
         <b id="card-title" tabIndex={-1}>{title}</b>
         <button type="button" className="close" onClick={() => actions.select(undefined)} title={T.card.closeHint}>
           ✕
         </button>
+        {production && <div className="card-nav">
+          <button type="button" onClick={() => jump('title')} data-test="card-top">{T.card.state}</button>
+          {c.why.length > 0 && <button type="button" onClick={() => jump('why')} data-test="card-to-why">{T.card.why}</button>}
+          {(c.kind === 'equipment' || c.kind === 'machine') && c.asset && (
+            <button type="button" onClick={() => jump('service')} data-test="card-to-service">{T.card.service}</button>
+          )}
+          {c.kind !== 'room' && <button type="button" onClick={() => jump('history')} data-test="card-to-history">{T.card.history}</button>}
+        </div>}
       </div>
+      {production && <div className="card-actions">
+        <DossierButton n={c.kind === 'unit' ? c.lot?.batch : c.bn} actions={actions} />
+        {watchButton}
+      </div>}
       <First kind={firstOf(c)} hud={hud} actions={actions} />
       {andon ? (
         <div data-test="card-andon">
@@ -929,13 +961,7 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
         </div>
       ) : null}
       {body}
-      {watch ? (
-        <div className="cwatch">
-          <button type="button" onClick={() => actions.watch(watch.key)} title={T.now.watchHint} data-test="card-watch">
-            {T.now.watch}
-          </button>
-        </div>
-      ) : null}
+      {!production && watchButton && <div className="cwatch">{watchButton}</div>}
     </div>
   );
 }

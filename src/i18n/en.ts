@@ -1,4 +1,5 @@
 // Строки игры по-английски — того же вида, что ru.ts (проверяет tsc).
+import { lotCode } from './lot';
 import type { LetterWords, Strings } from './ru';
 
 const TARE_EN: Record<string, [string, string]> = {
@@ -456,9 +457,10 @@ export const en: Strings = {
     blocked: 'Blocked',
   },
   kinds: { api: 'API', excipient: 'Excipients', packaging: 'Packaging', bulk: 'Bulk', fg: 'Finished goods' },
-  lotCode: (y: number, m: number, n: number) => `L-${String(y).padStart(2, '0')}${String(m).padStart(2, '0')}-${String(n).padStart(4, '0')}`,
+  lotCode: (y: number, m: number, n: number) => lotCode('en', y, m, n),
   units: { m: 'm', kg: 'kg', pcs: 'pcs', h: 'h', min: 'min', km: 'km', N: 'N', kN: 'kN', um: 'µm', rpm: 'rpm', gpm: 'g/min', mm: 'mm', C: '°C', pct: '%', pp: 'pp', day: 'd' },
   stock: {
+    search: 'Material or lot number', reset: 'Reset',
     title: 'Warehouse',
     question: 'What is in the warehouse and in what status',
     button: 'Warehouse',
@@ -552,6 +554,7 @@ export const en: Strings = {
   machine: { run: 'Running', slow: 'Running slow', micro: 'Micro-stop', fail: 'Failure', wait: 'Waiting', setup: 'Changeover', off: 'Off', idle: 'Idle' },
   equipment: { idle: 'Free', run: 'Running', clean: 'Cleaning', fail: 'Failure', check: 'Calibration or qualification' },
   card: {
+    service: 'Service',
     title: 'Card',
     close: 'Close',
     closeHint: 'Esc',
@@ -1778,6 +1781,7 @@ export const en: Strings = {
     gantt: 'A colleague leads the schedule: take the “Production” post to drag orders — the “Place” button',
   },
   gantt: {
+    resource: 'Workplace', openPlace: 'Show in plant',
     button: 'Schedule',
     hint: 'What will be done, where and when (G)',
     title: 'Schedule',
@@ -2802,7 +2806,7 @@ export const en: Strings = {
   /** batch orders (B6a): the schedule window's tab, uncovered orders */
   jobs: {
     tab: 'Batch orders',
-    bars: 'Schedule',
+    bars: 'By area',
     question: 'What is planned, for what, by when — and will it make it',
     filters: { plan: 'Planned', work: 'In work', done: 'Released in 7 days', cancelled: 'Cancelled in 7 days' } as Record<string, string>,
     cols: ['Order', 'SKU', 'For', 'Due', 'Not before', 'State', 'Release', 'By due'],

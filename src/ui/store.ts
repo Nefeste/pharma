@@ -379,7 +379,7 @@ export interface Actions {
   /** камера — к паллете, паллета — выбрана */
   showUnit(n: number): void;
   /** камера — к вещи (паллета, машина, оборудование, фура во дворе), вещь — выбрана */
-  show(t: Thing, focus?: 'capa'): void;
+  show(t: Thing, focus?: 'capa' | 'title'): void;
   follow(t: Thing, from: HTMLElement, focus?: 'capa'): void;
   /** планёрка: открыть последнюю; закрыть — и включить скорость, что была до паузы планёрки */
   openMorning(): void;

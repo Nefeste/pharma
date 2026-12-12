@@ -18,6 +18,7 @@ import type { BatchLabel, GanttRow, GanttView } from '../sim/plan';
 import type { Thing } from '../sim/views';
 import { assetClass, assetName, unfitText, workName } from './assets';
 import { db } from './db';
+import { SymbolIcon } from './Symbol';
 import { Jobs } from './Jobs';
 import { Launch } from './Launch';
 import { Forecast } from './Forecast';
@@ -62,6 +63,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
   const start = hud.start;
   const ref = useRef<{ batch: string; x0: number; t0: number; perPx: number; moved: boolean; bar: Bar } | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  const [preview, setPreview] = useState<Bar>();
   // срочное задание (Б1г): открыт ли выбор позиции
   const [pick, setPick] = useState(false);
   const drag = useRef(g.drag);
@@ -219,6 +221,18 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
     return i >= 0 ? { kind: 'room', i } : undefined;
   };
 
+  const openPlace = (row: GanttRow) => {
+    const t = thingOf(row);
+    if (!t) return;
+    actions.toggleGantt();
+    actions.show(t, 'title');
+  };
+  const openBar = (b: Bar, row: GanttRow) => {
+    const label = b.batch ? v.batches[b.batch] : undefined;
+    if (label && !label.fresh) actions.openDossier(label.n);
+    else openPlace(row);
+  };
+
   /** Комплектовка задания — начало, от которого тянут. */
   const kitFrom = (batch: string) => v.bars.find(b => b.batch === batch && b.kind === 'kit')?.from ?? labels[batch]?.notBefore ?? v.now;
 
@@ -257,24 +271,18 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
         setTip(null);
         return;
       }
-      // щелчок без протяжки по полосе серии — её досье поверх расписания (Б1д); по уборке или визиту — к вещи на полу:
-      // окно закрывается, мир остаётся
-      const label = d.bar.batch ? g.view?.batches[d.bar.batch] : undefined;
-      if (label && !label.fresh) {
-        actions.openDossier(label.n);
-        return;
-      }
-      const t = thingOf(row);
-      if (t) {
-        actions.toggleGantt();
-        actions.show(t);
-      }
+      openBar(d.bar, row);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
 
-  const key = (e: React.KeyboardEvent<HTMLDivElement>, b: Bar) => {
+  const key = (e: React.KeyboardEvent<HTMLDivElement>, b: Bar, row: GanttRow) => {
+    if (!g.drag && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      openBar(b, row);
+      return;
+    }
     if (!b.batch || !movable.has(b.batch)) return;
     const step = e.shiftKey ? HOUR : SNAP;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -290,6 +298,9 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
     }
   };
 
+  // При ходе часов поток присылает новые объекты полос, у текущей работы меняется конец.
+  const read = (preview && v.bars.find(b => b.row === preview.row && b.kind === preview.kind && b.batch === preview.batch && b.from === preview.from))
+    ?? v.bars.find(b => b.when === 'now');
   const ghost = g.drag && g.ghost?.batch === g.drag.batch ? g.ghost : undefined;
   const [tickStep, labelStep] = TICK[g.days];
   const ticks: number[] = [];
@@ -312,7 +323,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
   return (
     <div className="gantt panel" id="gantt" role="dialog" aria-labelledby="gantt-title" data-test="gantt">
       <div className="phead">
-        <b id="gantt-title">{T.gantt.title}</b>
+        <SymbolIcon name="gantt" /><b id="gantt-title">{T.gantt.title}</b>
         <span className="filters" data-test="gantt-tabs">
           <button type="button" className={g.tab ? '' : 'on'} onClick={() => actions.ganttTab()} data-test="gantt-tab-plan">
             {T.jobs.bars}
@@ -335,30 +346,32 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
             </button>
           ) : null}
         </span>
+        <button type="button" className="close" onClick={() => actions.toggleGantt()} title={T.card.closeHint}>
+          ✕
+        </button>
+      </div>
+      <div className="gperiod">
         <span className="muted">{g.tab === 'jobs' ? T.jobs.question : g.tab === 'launch' ? T.launch.question : g.tab === 'forecast' ? T.fc.question : g.tab === 'mrp' ? T.mrp.question : T.gantt.question}</span>
-        {g.tab === 'forecast' || g.tab === 'mrp' ? (
-          <span className="grow" />
-        ) : (
-        <span className="filters grow">
+        <span className="grow" />
+        {g.tab !== 'forecast' && g.tab !== 'mrp' && (
+        <span className="filters">
+          <b data-test="gantt-period">{dayText(day(v.from))}{day(v.from) !== day(v.to - 1) && ` — ${dayText(day(v.to - 1))}`}</b>
           {DAYS.map(d => (
             <button type="button" key={d} className={g.days === d ? 'on' : ''} onClick={() => actions.setGanttDays(d)} data-test={`gantt-days-${d}`}>
               {T.gantt.range(d)}
             </button>
           ))}
-          <button type="button" onClick={() => actions.moveGantt(-1)} title={T.gantt.back}>
+          <button type="button" data-test="gantt-prev" onClick={() => actions.moveGantt(-1)} title={T.gantt.back}>
             ‹
           </button>
-          <button type="button" className={g.from === undefined ? 'on' : ''} onClick={() => actions.moveGantt(0)}>
+          <button type="button" className={g.from === undefined ? 'on' : ''} data-test="gantt-today" onClick={() => actions.moveGantt(0)}>
             {T.gantt.today}
           </button>
-          <button type="button" onClick={() => actions.moveGantt(1)} title={T.gantt.forward}>
+          <button type="button" data-test="gantt-next" onClick={() => actions.moveGantt(1)} title={T.gantt.forward}>
             ›
           </button>
         </span>
         )}
-        <button type="button" className="close" onClick={() => actions.toggleGantt()} title={T.card.closeHint}>
-          ✕
-        </button>
       </div>
       <div className="gdraft" data-test="gantt-draft">
         {mine ? (
@@ -445,7 +458,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
       ) : (
         <>
       <div className="grow-row gaxis">
-        <div className="glabel" />
+        <div className="glabel">{T.gantt.resource}</div>
         <div className="gtrack">
           {/* край замороженного горизонта (Б6е): правки до него — с ценой */}
           {v.frozen.edge > v.from && v.frozen.edge < v.to ? (
@@ -468,9 +481,10 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
       </div>
       {v.rows.map(row => (
         <div className="grow-row" key={row.id} data-test="gantt-row" data-row={row.id}>
-          <div className="glabel" title={row.kind === 'room' ? roomName(row.id) : undefined}>
+          <button type="button" className="glabel" title={T.gantt.openPlace} disabled={!thingOf(row)} onClick={() => openPlace(row)} data-test="gantt-place">
+            <SymbolIcon name="pin" />
             {row.kind === 'kit' ? T.gantt.kit : row.kind === 'line' ? T.gantt.line(v.rows.filter(r => r.kind === 'line').indexOf(row) + 1) : roomName(row.id)}
-          </div>
+          </button>
           <div className="gtrack">
             {v.off.map(([a, b]) => (
               <div key={a} className="goff" style={{ left: `${pct(a)}%`, width: `${pct(b) - pct(a)}%` }} />
@@ -490,6 +504,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
               .filter(b => b.row === row.id)
               .map((b, i) => {
                 const can = !!b.batch && movable.has(b.batch);
+                const title = titleOf(b);
                 const cls = [
                   'gbar',
                   `k-${b.kind}`,
@@ -508,10 +523,16 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
                     key={`${b.kind}-${b.batch ?? ''}-${b.stage ?? ''}-${i}`}
                     className={cls}
                     style={style(b)}
-                    title={titleOf(b)}
-                    tabIndex={can && b.kind === 'kit' ? 0 : -1}
+                    title={title}
+                    role="button"
+                    aria-label={title}
+                    tabIndex={0}
+                    onFocus={() => setPreview(b)}
+                    onBlur={() => setPreview(undefined)}
+                    onPointerEnter={() => setPreview(b)}
+                    onPointerLeave={() => setPreview(undefined)}
                     onPointerDown={e => down(e, b, row)}
-                    onKeyDown={e => key(e, b)}
+                    onKeyDown={e => key(e, b, row)}
                     data-test="gbar"
                     data-batch={b.batch}
                     data-kind={b.kind}
@@ -534,6 +555,13 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
           </div>
         </div>
       ))}
+      <div className="gread" data-test="gantt-read">
+        {read && <>
+          <b>{T.gantt.when[read.when]}</b>
+          <strong>{barText(read)}</strong>
+          <span>{T.gantt.span(whenText(start, read.from), whenText(start, read.to))}</span>
+        </>}
+      </div>
       <div className="gfoot">
         <span className="glegend">
           <span className="gbar k-kit w-plan">{T.gantt.bar.kit}</span>

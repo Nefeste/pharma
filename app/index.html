@@ -16,6 +16,7 @@
        полосы расписания, «заморожено», ночь, шкала отступов. Все цвета, размеры шрифта, отступы, скругления и тени окна —
        здесь; правило берёт только их (tools/test/style.test.ts). --top-h ставит окно по высоте верхней полосы */
     :root {
+      --stock-width: min(980px, max(60%, calc(100% - 590px)));
       /* поверхности: стекло над картой, окна поверх карты, кнопки, подложки строк */
       --bg: #2a3236;
       --glass: rgba(22, 30, 34, 0.86);
@@ -792,6 +793,54 @@
     table.leaveplan tbody tr { cursor: pointer; }
     table.leaveplan tr.on td { background: var(--accent-wash-2); }
     .also { margin-right: var(--sp-5); }
+    /* Окна производства. Места и остатки читаются до правого края, листается только список. */
+    #stock, #gantt, .card.production { background: var(--window); }
+    #stock { box-sizing: border-box; width: var(--stock-width); min-width: 0; max-width: calc(100% - 80px); max-height: calc(100% - var(--top-h) - 24px); gap: var(--sp-4); padding: var(--sp-6); }
+    #stock .phead, #gantt > .phead { align-items: center; flex-wrap: wrap; }
+    #stock .phead > .hud-icon, #gantt > .phead > .hud-icon { color: var(--accent); }
+    #stock .phead input { flex: 1; min-width: 13em; font-size: var(--fs-body); padding: var(--sp-3) var(--sp-4); }
+    #stock .phead input::placeholder { color: var(--muted); }
+    #stock button:not(.close), .card-nav button { font-size: var(--fs-small); padding: var(--sp-2) var(--sp-3); }
+    #stock .filters button:not(.close) { padding-inline: var(--sp-2); }
+    #stock .filters b { font-variant-numeric: tabular-nums; }
+    #stock .stock-list { overflow: auto; min-height: 100px; scroll-padding-top: 36px; }
+    #stock .grid { font-size: var(--fs-small); }
+    #stock th { position: sticky; top: 0; z-index: 1; background: var(--window-2); }
+    #stock th button { color: inherit; border: none; background: none; padding: var(--sp-2) 0; }
+    #stock th button:is(.sorted, :hover) { color: var(--accent); }
+    #stock td { padding-block: var(--sp-4); }
+    #stock td:first-child, #stock td:nth-child(2) { overflow-wrap: anywhere; }
+    #stock td:last-child { width: 10em; }
+    #stock td .mono { margin-top: var(--sp-1); }
+    #stock tr.chosen { background: var(--accent-wash-3); box-shadow: inset 3px 0 var(--accent); }
+    #stock tr:focus-visible, .gtrack .gbar:focus-visible { outline-offset: -2px; }
+    #gantt { padding: var(--sp-6); }
+    #gantt > .phead { border-bottom: 1px solid var(--line); padding-bottom: var(--sp-5); }
+    .gperiod, .gread { display: flex; flex-wrap: wrap; gap: var(--sp-5); align-items: center; padding: var(--sp-3) 0; }
+    .gperiod .filters { align-items: center; }
+    .gperiod .filters b { margin-right: var(--sp-5); font-variant-numeric: tabular-nums; }
+    .gperiod .muted { font-size: var(--fs-small); }
+    #gantt .gaxis { position: sticky; top: 0; z-index: 2; background: var(--window-2); }
+    #gantt .grow-row { min-height: 34px; }
+    #gantt .grow-row:hover { background-color: var(--wash); }
+    #gantt button.glabel { display: flex; align-items: center; gap: var(--sp-2); padding: 0; background: transparent; border: 0; color: var(--text); text-align: left; white-space: normal; }
+    #gantt button.glabel:hover { color: var(--accent); }
+    #gantt button.glabel .hud-icon { width: 15px; flex: none; color: var(--accent); }
+    #gantt .gtrack .gbar { line-height: 24px; }
+    .gread:not(:empty) { padding: var(--sp-4); background: var(--accent-wash-1); border-left: 3px solid var(--accent); }
+    .gread b { color: var(--accent); }
+    .card.production { padding: 0 var(--sp-6) var(--sp-6); box-sizing: border-box; scroll-padding-top: 92px; }
+    #ui:has(#stock) .card.production.beside { left: max(12px, min(210px, calc(100% - var(--stock-width) - 500px))); width: 420px; max-width: calc(100% - var(--stock-width) - 92px); max-height: min(46%, max(250px, calc(100% - var(--top-h) - 400px))); }
+    .production .cardhead { position: sticky; top: 0; z-index: 1; background: var(--window-2); flex-wrap: wrap; margin: 0 calc(-1 * var(--sp-6)) var(--sp-4); padding: var(--sp-4) var(--sp-6); border-bottom: 1px solid var(--line); }
+    .production #card-title { flex: 1; overflow-wrap: anywhere; }
+    .card-nav, .card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+    .card-nav { width: 100%; }
+    .card-actions:not(:empty) { margin-bottom: var(--sp-4); }
+    .card-actions button { display: inline-flex; align-items: center; gap: var(--sp-3); }
+    .production dl { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow-wrap: anywhere; }
+    .production dl:first-of-type > dd:first-of-type { color: var(--strong); font-size: var(--fs-title); font-weight: 600; }
+    .production dl:first-of-type > dd:first-of-type .muted { font-size: var(--fs-small); font-weight: 400; }
+    .production #card-why + .why { padding-block: var(--sp-3); background: var(--accent-wash-1); }
   </style>
 </head>
 <body>

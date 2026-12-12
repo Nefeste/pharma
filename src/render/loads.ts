@@ -1,8 +1,9 @@
 // Грузы на паллетах и стеллажи (docs/02-architecture.md, §10; геймдизайн, §19.2): экземпляры по виду — основание
 // паллеты, гофроящик, бочка, мешок, рулон; ярлык статуса — цветная плашка на торце паллеты. Сколько тары в учёте, столько
-// и на паллете: раскладка — по схеме укладки, заполнение — по счётчику. Процессор тратится только когда список паллет
-// изменился, а не каждый кадр.
+// и на паллете: раскладка — по схеме укладки, заполнение — по счётчику. Матрицы обновляем при смене списка паллет
+// или детализации ящиков.
 import * as THREE from 'three';
+import { camDetail, type Detail } from './detail';
 
 export type Load = 'cases' | 'drums' | 'bags' | 'rolls';
 export type Tag = 'quarantine' | 'sampled' | 'released' | 'rejected' | 'blocked';
@@ -62,6 +63,14 @@ export class Loads {
   private plastic: THREE.InstancedMesh;
   private items: Record<Load, THREE.InstancedMesh>;
   private tags: THREE.InstancedMesh;
+  private list: readonly PalletView[] = [];
+  private detail: Detail = 1;
+  private compact = false;
+  private low = false;
+  private position = new THREE.Vector3();
+  private size = new THREE.Vector3();
+  private readonly full = { cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 20), sack: new THREE.SphereGeometry(0.5, 14, 8) };
+  private readonly light = { cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8), sack: new THREE.SphereGeometry(0.5, 8, 4) };
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
@@ -77,9 +86,8 @@ export class Loads {
     const drum = new THREE.MeshStandardMaterial({ color: 0x2f5e8c, roughness: 0.5 });
     const bag = new THREE.MeshStandardMaterial({ color: 0xecebe4, roughness: 0.95 });
     const roll = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.25, metalness: 0.8 });
-    const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 20);
+    const { cyl, sack } = this.full;
     // мешок — сплюснутый эллипсоид: размеры экземпляра и есть его размеры
-    const sack = new THREE.SphereGeometry(0.5, 14, 8);
     this.items = {
       cases: this.mesh(box, card, capacity * PATTERN.cases.per * PATTERN.cases.layers),
       drums: this.mesh(cyl, drum, capacity * PATTERN.drums.per),
@@ -101,8 +109,25 @@ export class Loads {
     return m;
   }
 
+  /** На общем плане экранный зазор между ящиками меньше пикселя. Порог с гистерезисом — как у камеры. */
+  setDetail(low: boolean, half: number) {
+    this.detail = camDetail(half, this.detail);
+    if (low !== this.low) {
+      this.low = low;
+      const { cyl, sack } = low ? this.light : this.full;
+      this.items.drums.geometry = this.items.rolls.geometry = cyl;
+      this.items.bags.geometry = sack;
+    }
+    const compact = low && this.detail === 3;
+    if (compact === this.compact) return;
+    this.compact = compact;
+    this.set(this.list);
+  }
+
   /** Поставить паллеты: основание, тару по схеме, ярлык. */
   set(list: readonly PalletView[]) {
+    this.list = list;
+    const { position, size } = this;
     const n = Math.min(list.length, this.capacity);
     let woods = 0;
     let plastics = 0;
@@ -112,7 +137,7 @@ export class Loads {
       const yaw = p.turn === 1 ? Math.PI / 2 : 0;
       this.q.setFromEuler(this.e.set(0, yaw, 0));
       // основание
-      this.m.compose(new THREE.Vector3(p.x, p.y + PALLET[1] / 2, p.z), this.q, new THREE.Vector3(...PALLET));
+      this.m.compose(position.set(p.x, p.y + PALLET[1] / 2, p.z), this.q, size.set(...PALLET));
       if (p.plastic) this.plastic.setMatrixAt(plastics++, this.m);
       else this.bases.setMatrixAt(woods++, this.m);
       // тара по схеме: сначала нижний слой, ряд за рядом
@@ -121,7 +146,14 @@ export class Loads {
       const total = Math.min(p.fill, pat.per * pat.layers);
       const cos = Math.cos(yaw);
       const sin = Math.sin(yaw);
-      for (let k = 0; k < total; k++) {
+      // Только полные слои. Верхний неполный ряд сохраняет положение каждого ящика.
+      const layers = this.compact && p.load === 'cases' ? Math.floor(total / pat.per) : 0;
+      if (layers) {
+        size.set(PALLET[0] - sx * 0.03, sy * (layers - 0.02), PALLET[2] - sz * 0.03);
+        this.m.compose(position.set(p.x, p.y + PALLET[1] + layers * sy / 2, p.z), this.q, size);
+        this.items.cases.setMatrixAt(counts.cases++, this.m);
+      }
+      for (let k = layers * pat.per; k < total; k++) {
         const layer = Math.floor(k / pat.per);
         const inLayer = k % pat.per;
         const col = inLayer % pat.cols;
@@ -132,7 +164,7 @@ export class Loads {
         const wx = p.x + lx * cos + lz * sin;
         const wz = p.z - lx * sin + lz * cos;
         const wy = p.y + PALLET[1] + layer * sy + sy / 2;
-        this.m.compose(new THREE.Vector3(wx, wy, wz), this.q, new THREE.Vector3(sx * 0.97, sy * 0.98, sz * 0.97));
+        this.m.compose(position.set(wx, wy, wz), this.q, size.set(sx * 0.97, sy * 0.98, sz * 0.97));
         this.items[p.load].setMatrixAt(counts[p.load]++, this.m);
       }
       // ярлык статуса — на обоих торцах короткой стороны, у основания груза
@@ -140,7 +172,7 @@ export class Loads {
         const tx = p.x + side * (PALLET[0] / 2 + 0.002) * cos;
         const tz = p.z - side * (PALLET[0] / 2 + 0.002) * sin;
         this.q.setFromEuler(this.e.set(0, yaw + (side * Math.PI) / 2, 0));
-        this.m.compose(new THREE.Vector3(tx, p.y + PALLET[1] + 0.12, tz), this.q, new THREE.Vector3(1, 1, 1));
+        this.m.compose(position.set(tx, p.y + PALLET[1] + 0.12, tz), this.q, size.set(1, 1, 1));
         const k = 2 * i + (side === 1 ? 0 : 1);
         this.tags.setMatrixAt(k, this.m);
         this.tags.setColorAt(k, this.color.set(TAG_COLOR[p.tag]));

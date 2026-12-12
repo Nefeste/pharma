@@ -1941,7 +1941,7 @@ export class Game {
         cam.update(0);
       }
       this.actions.select(t);
-      if (t.kind === 'dev' && focus) this.store.set({ cardFocus: { section: focus } });
+      if (focus === 'title' || (t.kind === 'dev' && focus)) this.store.set({ cardFocus: { section: focus } });
     },
   };
 

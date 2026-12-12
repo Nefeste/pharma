@@ -20,6 +20,7 @@ import { numOf, POL } from '../engine/policies';
 import { pendingOf } from '../engine/shifts';
 import { shiftEnd } from '../engine/staff';
 import { TAG } from '../engine/stock';
+import { lotCode } from '../i18n/lot';
 import type { AssetRec, KitLine, Lot, LotStatus, MachineState, Person, PlantState, Quit, Room, Tag, Task, TaskKind, Unit, WaitCause } from '../engine/types';
 import { type AndonQuery, type AndonView, andonView } from './andon';
 import { type BuildQuery, type BuildView, buildView } from './build';
@@ -73,6 +74,7 @@ export interface StockQuery {
   view: 'stock';
   /** пусто — все */
   status: LotStatus[];
+  search?: string;
   kinds: MaterialKind[];
   sort: StockSort;
   desc: boolean;
@@ -113,6 +115,7 @@ export interface StockRow {
 export interface StockView {
   view: 'stock';
   rows: StockRow[];
+  counts: Record<LotStatus, number>;
   total: number;
   page: number;
   pages: number;
@@ -368,15 +371,21 @@ export function stockView(db: ContentDb, s: PlantState, q: StockQuery): StockVie
   const name = (n: { ru: string; en?: string } | undefined) => (n ? (q.lang === 'en' && n.en) || n.ru : '');
   const floor = lotsOnFloor(s);
   const rows: StockRow[] = [];
+  const search = q.search?.trim().toLowerCase();
+  const counts: Record<LotStatus, number> = { quarantine: 0, sampled: 0, testing: 0, released: 0, blocked: 0, rejected: 0 };
   for (const [id, e] of floor) {
     const lot = s.lots[id];
     if (!lot || e.units.length === 0) continue;
+    const mat = db.materials[lot.material];
+    if (q.kinds.length > 0 && !q.kinds.includes(mat.kind)) continue;
+    const code = codeOf(lot.code);
+    if (search && !name(mat.name).toLowerCase().includes(search) && !lotCode(q.lang, ...code).toLowerCase().includes(search)) continue;
+    counts[lot.status]++;
     if (q.status.length > 0 && !q.status.includes(lot.status)) continue;
-    if (q.kinds.length > 0 && !q.kinds.includes(db.materials[lot.material].kind)) continue;
     const places = e.units.map(u => placeOf(db, s, u));
     rows.push({
       lot: id,
-      code: codeOf(lot.code),
+      code,
       material: lot.material,
       supplier: lot.supplier,
       status: lot.status,
@@ -413,7 +422,7 @@ export function stockView(db: ContentDb, s: PlantState, q: StockQuery): StockVie
   });
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const page = Math.min(Math.max(0, q.page), pages - 1);
-  return { view: 'stock', rows: rows.slice(page * PAGE, (page + 1) * PAGE), total: rows.length, page, pages };
+  return { view: 'stock', counts, rows: rows.slice(page * PAGE, (page + 1) * PAGE), total: rows.length, page, pages };
 }
 
 /**

@@ -21,7 +21,7 @@ import { checkLater, commit, siteCommand, siteFree } from './build';
 import { type DocDays, liveOf } from './docs';
 import { deliveryHour, startFirstDelivery } from './first-delivery';
 import { goalSpan } from './goals';
-import { inspectionArrival, selfInspectionCommand } from './inspection';
+import { scheduleInspection, inspectionEvent, inspectionArrival, selfInspectionCommand } from './inspection';
 import { projectCommand, projectDocs, projectDone, projectHour, recipeOf } from './project';
 import { equipCommand, pathDone, pathHour, pathMidnight, unitArrive, unitDay } from './equip';
 import { capaCommand, capaHour, capaRunCommand, classifyCommand } from './capa';
@@ -221,6 +221,7 @@ export function newPlant(base: ContentDb, o: NewPlant): PlantState {
     catchUp(db, s);
   }
   // письма сценария (Б9) — со старта игрока, после прогрева
+  scheduleInspection(db, s);
   startFirstDelivery(db, s);
   startLetters(db, s, today, sc.warm);
   return s;
@@ -356,6 +357,7 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
     case 'selfInspection': {
       const notices: Notice[] = [];
       const at = selfInspectionCommand(db, s, cmd, notices);
+      if (cmd.op === 'repeat' && notices.some(n => n.kind === 'inspectionUpdate')) steps(db, s, notices);
       if (at !== undefined) {
         s.until = at;
         notices.push(...catchUp(db, s));
@@ -612,6 +614,9 @@ export function catchUp(db: ContentDb, s: PlantState, more?: More): Notice[] {
 
 function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[]) {
   switch (ev.kind) {
+    case 'inspectionVisit':
+      inspectionEvent(db, s, ev.phase, notices);
+      return;
     case 'inspectionArrival':
       inspectionArrival(db, s, ev);
       return;
@@ -624,6 +629,7 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
       return;
     case 'scenarioStart': {
       // старт игрока в следующем сценарии кампании (Б9, шаг 4): его письма — от его даты
+      scheduleInspection(db, s);
       startFirstDelivery(db, s);
       startLetters(db, s, scnZero(db, s), db.scenarios[s.scenario].warm);
       notices.push({ kind: 'scenarioStart', scenario: s.scenario });

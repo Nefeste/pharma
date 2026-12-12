@@ -1,5 +1,5 @@
 // Д3. Свои записи завода и маршрут самоинспекции. И сводка, и обход читают один набор оснований.
-import type { ContentDb, Text } from '../content/types';
+import type { ContentDb, DevClass, Text } from '../content/types';
 import { WORKS, valid } from './assets';
 import { playerStart } from './carry';
 import { schedule } from './core/agenda';
@@ -42,6 +42,7 @@ export interface SelfInspection {
 }
 
 export type SelfInspectionCommand = { kind: 'selfInspection' } & (
+  | { op: 'repeat'; report: number }
   | { op: 'start'; areas: string[] }
   | { op: 'visit'; id: number; area: string }
   | { op: 'stop'; id: number }
@@ -118,6 +119,14 @@ export function selfInspectionCommand(db: ContentDb, s: PlantState, cmd: SelfIns
   };
   if (!db.scenarios[s.scenario].inspection || s.t < playerStart(db, s)) return refuse('noSelfInspection');
   if (!mayInspect(s)) return refuse('notYours', 'quality');
+  if (cmd.op === 'repeat') {
+    const visit = s.inspectionVisit;
+    if (!visit || !visit.reports.length || cmd.report !== visit.reports.length || !repeatInspection(db, s, visit)) {
+      return refuse('inspectionUnchanged');
+    }
+    notices.push({ kind: 'inspectionUpdate', phase: 'repeat' });
+    return undefined;
+  }
   const journal = s.story.inspections;
   const last = journal?.at(-1);
   if (cmd.op === 'start') {
@@ -160,4 +169,69 @@ export function inspectionArrival(db: ContentDb, s: PlantState, ev: Extract<Plan
   last.room = ev.room;
   stop.check = { at: s.t, observations: inspectionEvidence(db, s).filter(o => o.area === ev.area) };
   if (last.stops.every(a => a.check)) last.end = { at: s.t };
+}
+
+// Официальная проверка живёт вне хроники: её ограничение действует и в копии прогона плана.
+interface InspectionFinding {
+  row: Observation;
+  cls: DevClass;
+}
+
+export interface InspectionVisit {
+  started: number;
+  finish: number;
+  initial: InspectionFinding[];
+  reports: { at: number; findings: InspectionFinding[] }[];
+  waiting: string[];
+}
+
+export function scheduleInspection(db: ContentDb, s: PlantState) {
+  const at = inspectionAt(db, s);
+  if (at === undefined || s.inspectionVisit || s.t < playerStart(db, s)) return;
+  if (!s.agenda.heap.some(x => x.e.kind === 'inspectionVisit')) {
+    schedule(s.agenda, Math.max(at, s.t), { kind: 'inspectionVisit', phase: 'begin' });
+  }
+}
+
+function findings(db: ContentDb, s: PlantState, previous: InspectionFinding[] = []): InspectionFinding[] {
+  const critical = new Set(previous.flatMap(f => f.cls === 'critical' && f.row.kind === 'deviations' ? [f.row.id] : []));
+  const rows = inspectionEvidence(db, s);
+  // У нового класса мог измениться срок. Открытое критическое замечание всё равно ждёт оценки.
+  for (const { row } of previous) {
+    if (row.kind === 'deviations' && critical.has(row.id) && s.deviations[row.id]?.status === 'open'
+        && !rows.some(r => r.kind === 'deviations' && r.id === row.id)) rows.push(row);
+  }
+  return rows.map(row => ({
+    row,
+    cls: row.kind === 'deviations' ? critical.has(row.id) ? 'critical' : s.deviations[row.id].cls
+      : row.kind === 'layout' ? 'minor' : 'major',
+  }));
+}
+
+export function inspectionEvent(db: ContentDb, s: PlantState, phase: 'begin' | 'finish', notices: Notice[]) {
+  if (!db.scenarios[s.scenario].inspection) return;
+  const visit = s.inspectionVisit;
+  if (phase === 'begin') {
+    if (visit) return;
+    const finish = s.t + 2 * DAY;
+    s.inspectionVisit = { started: s.t, finish, initial: findings(db, s), reports: [], waiting: [] };
+    schedule(s.agenda, finish, { kind: 'inspectionVisit', phase: 'finish' });
+  } else {
+    if (!visit || visit.finish !== s.t || visit.reports.length) return;
+    visit.reports.push({ at: s.t, findings: findings(db, s, visit.initial) });
+  }
+  notices.push({ kind: 'inspectionUpdate', phase });
+}
+
+export function inspectionHold(s: PlantState): boolean {
+  return s.inspectionVisit?.reports.at(-1)?.findings.some(f => f.cls === 'critical') ?? false;
+}
+
+function repeatInspection(db: ContentDb, s: PlantState, visit: InspectionVisit) {
+  const previous = visit.reports.at(-1)!;
+  if (!previous.findings.length) return false;
+  const current = findings(db, s, previous.findings);
+  if (JSON.stringify(previous.findings) === JSON.stringify(current)) return false;
+  visit.reports.push({ at: s.t, findings: current });
+  return true;
 }

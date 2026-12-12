@@ -36,7 +36,7 @@ export function Goals({ hud, actions }: { hud: Hud; actions: Actions }) {
   return (
     <div className="goals panel" role="dialog" aria-labelledby="goals-title" data-test="goals">
       <div className="phead">
-        <b id="goals-title">{v.inspection && !v.ended ? T.inspection.title : v.ended ? T.campaign.result : T.campaign.goals}</b>
+        <b id="goals-title">{v.inspection?.official ? T.inspection.visitTitle : v.inspection && !v.ended ? T.inspection.title : v.ended ? T.campaign.result : T.campaign.goals}</b>
         <span className="muted">{v.ended ? delivery?.met ? T.project.delivery.status.done : T.campaign.ended : deadline !== undefined ? T.campaign.left(dateText(momentOf(hud.start, deadline))) : ''}</span>
         <button type="button" className="close" onClick={() => actions.toggleGoals()} title={T.card.closeHint}>
           ✕

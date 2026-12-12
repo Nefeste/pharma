@@ -6,6 +6,7 @@
 // пост качества не у игрока, оценивает коллега качества — по тому же правилу.
 import type { Attr, ContentDb, Id } from '../content/types';
 import { batchNo } from './batchno';
+import { inspectionHold } from './inspection';
 import { part, post } from './cash';
 import { MIN, momentOf } from './core/calendar';
 import { probable, reclass, signsOf } from './devclass';
@@ -39,6 +40,11 @@ const busy = (s: PlantState, uid: string) => Object.values(s.tasks).some(t => t.
 
 /** Упакованные серии, все паллеты которых стоят в карантине ГП, — на проверку ООК. Зовётся после каждого события. */
 export function qaStep(db: ContentDb, s: PlantState) {
+  const visit = s.inspectionVisit;
+  if (visit?.waiting.length && !inspectionHold(s)) {
+    for (const id of visit.waiting) redecide(db, s, s.batches[id]);
+    visit.waiting = [];
+  }
   const plan = planOf(db, s.plan);
   for (const b of Object.values(s.batches)) {
     if (b.status !== 'fg' || b.checked !== undefined) continue;
@@ -131,6 +137,12 @@ function decide(db: ContentDb, s: PlantState, b: Batch, notices: Notice[], by?: 
   const open = openDevs(s, b);
   let decision = b.decision ?? (open.length > 0 ? 'hold' : 'release');
   if (decision === 'release' && open.length > 0) decision = 'hold';
+  const visit = s.inspectionVisit;
+  if (visit && decision === 'release' && inspectionHold(s)) {
+    if (!visit.waiting.includes(b.id)) visit.waiting.push(b.id);
+    return;
+  }
+  if (visit?.waiting.length) visit.waiting = visit.waiting.filter(id => id !== b.id);
   const mine = b.decision === 'hold' && open.length === 0;
   // журнал решений (Б5а): по оценке отклонения «отклонить серию» или по решению игрока; «выпустить» и без решения при
   // неоценённых отклонениях — держать; иначе — выпуск
@@ -211,6 +223,7 @@ export function releaseCommand(db: ContentDb, s: PlantState, cmd: Extract<Comman
   if (!b) return notices.push({ kind: 'refused', cmd: 'release', why: 'noBatch', detail: cmd.batch });
   if (b.status !== 'fg') return notices.push({ kind: 'refused', cmd: 'release', why: 'notReady', detail: cmd.batch });
   if (cmd.decision === 'release') {
+    if (inspectionHold(s)) return notices.push({ kind: 'refused', cmd: 'release', why: 'inspectionHold' });
     const open = openDevs(s, b).find(d => d.assess?.verdict !== 'reject');
     if (open) return notices.push({ kind: 'refused', cmd: 'release', why: 'devOpen', detail: open.id });
     const no = devsOf(s, b).find(d => d.assess?.verdict === 'reject');

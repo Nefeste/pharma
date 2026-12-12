@@ -207,6 +207,25 @@ describe('места для паллет кончились — линия ст�
 });
 
 describe('уполномоченное лицо', () => {
+  test('ограничение инспекции задерживает решение коллеги и игрока до снятия', () => {
+    const s = newPlant(bare, { scenario: SC });
+    const b = order(s, N20);
+    live(s, 10, undefined, () => b.status === 'fg');
+    s.inspectionVisit = { started: 0, finish: s.t, initial: [], waiting: [], reports: [
+      { at: s.t, findings: [{ cls: 'critical', row: { kind: 'deviations', id: 'D900', area: 'common', due: 0 } }] },
+    ] };
+    expect(apply(bare, s, { kind: 'release', batch: b.id, decision: 'release' })).toContainEqual(
+      expect.objectContaining({ kind: 'refused', why: 'inspectionHold' }));
+    live(s, 5, undefined, () => s.inspectionVisit!.waiting.length > 0);
+    expect(s.inspectionVisit.waiting).toEqual([b.id]);
+    expect(b.status).toBe('fg');
+    expect(s.lots[b.pack!.fg!].status).not.toBe('released');
+    s.inspectionVisit.reports.push({ at: s.t, findings: [] });
+    live(s, 2, undefined, () => b.status === 'released');
+    expect(b.status).toBe('released');
+    expect(s.inspectionVisit.waiting).toEqual([]);
+  }, 60_000);
+
   test('открытое отклонение серии — держать: ГП заблокирована и ждёт на стеллаже (Б2в); «выпустить» при неоценённом отклонении — отказ, оценка «без влияния» — серия выпущена (Б1г)', () => {
     const s = newPlant(bare, { scenario: SC });
     // посты производства и качества — у игрока: задание на серию — его, а коллега качества отклонения не оценивает

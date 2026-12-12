@@ -1,5 +1,6 @@
 // Сохранение — снимок состояния со схемой и цепочкой миграций (ADR студии 0004; docs/02-architecture.md, §13). Забытая
 // миграция стирает игру человека, поэтому каждый шаг закреплён образцом в tools/test/fixtures/.
+import { scheduleInspection } from './inspection';
 import { scheduleDeliveryEnd, startFirstDelivery } from './first-delivery';
 import type { ContentDb, Id, Plant } from '../content/types';
 import { BOOK_HOUR as VISIT_HOUR, seedAssets } from './assets';
@@ -640,6 +641,11 @@ const STEPS: Record<number, (raw: Raw, db: ContentDb) => Raw> = {
   53: raw => raw,
   // 54 → 55 (Д3): журнал самоинспекции появится после первого обхода; прежних обходов нет.
   54: raw => raw,
+  // 55 → 56. Если дата прошла, начнём при следующем ходе часов по доступным на этот момент записям.
+  55: (raw, db) => {
+    scheduleInspection(db, raw as unknown as PlantState);
+    return raw;
+  },
   // 52 → 53 (Б10): найм — одной группой `hiring`; хроника пуста — до этой версии записей не было
   52: raw => {
     // группа — на месте прежних полей: порядок ключей тот же, что у нового завода

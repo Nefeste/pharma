@@ -116,7 +116,7 @@ export interface Hud {
   /** касса верхней полосы */
   top?: TopView;
   /** панель лаборатории (3г): открыта ли, вкладка; очередь и контрольная карта средней массы */
-  lab: { loadId?: number; open: boolean; tab: 'queue' | 'chart'; view?: LabView; chart?: ChartView; of?: { test: Id; product?: Id } };
+  lab: { target?: Extract<LetterGo, { panel: 'lab' }>['target']; loadId?: number; open: boolean; tab: 'queue' | 'chart'; view?: LabView; chart?: ChartView; of?: { test: Id; product?: Id } };
   /** «Сейчас» (Б1б): открыта ли панель; вид — и при закрытой, пока открыта карточка или игрок смотрит работу */
   now: { open: boolean; view?: NowView };
   /**

@@ -490,9 +490,46 @@
     .gamemenu > .take { align-self: flex-start; }
     .saves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .saves li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--wash); }
-    .goals { position: absolute; right: 68px; top: calc(var(--top-h, 48px) + 12px); width: min(440px, calc(100% - 16px)); max-height: calc(100% - var(--top-h, 48px) - 24px); overflow: auto; padding: var(--sp-4) var(--sp-6) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); z-index: 5; background: var(--window); box-shadow: var(--shadow-over); }
+    /* Первая смена. Письмо и окно целей помещаются рядом с планом и не закрывают выбор слоёв. */
+    .letters, .goals { position: absolute; top: calc(var(--top-h) + 12px); width: 452px; max-height: calc(100% - var(--top-h) - 24px); box-sizing: border-box; overflow-y: auto; background: linear-gradient(145deg, var(--window-2), var(--window)); box-shadow: var(--shadow-over); padding: var(--sp-6) var(--sp-7); }
+    .letters { left: 220px; z-index: 6; }
+    .letters[hidden] { display: none; }
+    .goals { right: 68px; z-index: 5; display: flex; flex-direction: column; gap: var(--sp-5); }
+    .letters .phead, .goals .phead { align-items: center; padding-bottom: var(--sp-5); border-bottom: 1px solid var(--line); }
+    .letters .phead .hud-icon, .goals .phead .hud-icon { color: var(--accent-hover); }
+    .letters .sender, .goal-caption, .goal-reading { display: flex; align-items: center; gap: var(--sp-4); }
+    .letters .sender { margin-top: var(--sp-6); color: var(--muted); font-size: var(--fs-small); }
+    .sender b { color: var(--accent-hover); }
+    .mail-state { margin-left: auto; color: var(--warn); }
+    .sender[data-state=done] .mail-state, .goal-group li.ok .goal-state { color: var(--ok-text); }
+    .sender[data-state=skip] .mail-state { color: var(--muted); }
+    .letter h2 { font-size: var(--fs-figure); font-weight: 600; color: var(--strong); margin: var(--sp-2) 0 var(--sp-5); }
+    .letter-facts, .goal-deadline { display: grid; gap: var(--sp-1); background: var(--accent-wash-1); border-left: 3px solid var(--accent); padding: var(--sp-4) var(--sp-6); }
+    .letter-facts b { color: var(--accent-hover); font-size: var(--fs-small); }
+    .letter p { margin: var(--sp-6) 0; line-height: 1.5; }
+    .letters .lacts, .letters .lacts button { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+    .letters .lacts button { padding: var(--sp-3) var(--sp-5); }
+    .letters .end-tutorial { margin: var(--sp-6) 0 var(--sp-1); font-size: var(--fs-small); color: var(--muted); }
+    .mail-log { padding-top: var(--sp-5); border-top: 1px solid var(--line); margin-top: var(--sp-6); font-size: var(--fs-small); }
+    .mail-log .filters { align-items: center; margin-bottom: var(--sp-3); }
+    .mail-log .filters b { margin-right: auto; }
+    .mail-log .filters button { padding: var(--sp-1) var(--sp-3); }
+    .lrows { list-style: none; margin: 0; padding: var(--sp-2); max-height: calc(21vh / var(--ui-k, 1)); overflow-y: auto; }
+    .letters .lrow { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; background: transparent; border-color: transparent; padding: var(--sp-2) var(--sp-3); }
+    .letters .lrow.new { border-left: 3px solid var(--accent); background: var(--accent-wash-1); }
+    .letters .lrow.new > span:first-child { font-weight: 600; }
+    .goal-deadline strong { font-size: var(--fs-window); }
     .goals ul { margin: 0; padding-left: var(--sp-7); }
-    .goals li.ok { color: var(--ok); }
+    .goal-caption { justify-content: space-between; color: var(--muted); font-size: var(--fs-small); padding: var(--sp-2) 0 var(--sp-3); }
+    .goal-caption b { font-weight: 600; color: var(--strong); font-size: var(--fs-title); }
+    .goal-group ul { padding: 0; list-style: none; display: grid; gap: var(--sp-2); }
+    .goal-group li { padding: var(--sp-4) var(--sp-5); background: var(--wash); border-radius: var(--r-m); }
+    .goal-reading { justify-content: space-between; align-items: baseline; }
+    .goal-state { flex: none; font-size: var(--fs-caption); color: var(--muted); }
+    .goal-gauge { display: block; appearance: none; width: 100%; height: 6px; border: 0; margin-top: var(--sp-4); }
+    .goal-gauge::-webkit-progress-bar { background: var(--line); border-radius: var(--r-s); }
+    .goal-gauge::-webkit-progress-value { background: var(--accent); border-radius: var(--r-s); }
+    .goal-group li.ok .goal-gauge::-webkit-progress-value { background: var(--ok); }
     .goals .take { align-self: flex-start; }
     .inspection-prep { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-3) 0; border-block: 1px solid var(--line); }
     .inspection-prep select { width: 100%; min-width: 0; }
@@ -500,13 +537,6 @@
     .inspection-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-4); margin: var(--sp-3) 0; border: 1px solid var(--line); }
     .inspection-areas label { display: flex; align-items: flex-start; gap: var(--sp-2); }
     .inspection-areas .take { grid-column: 1 / -1; justify-self: start; }
-    .letters { position: absolute; left: 8px; top: calc(var(--top-h, 48px) + 8px); width: min(520px, calc(100% - 16px)); max-height: calc(100% - var(--top-h, 48px) - 24px); overflow: auto; padding: var(--sp-4) var(--sp-6) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); z-index: 6; background: var(--window); box-shadow: var(--shadow-over); }
-    .letters .lrows { list-style: none; margin: 0; padding: 0; max-height: calc(30vh / var(--ui-k, 1)); overflow: auto; }
-    .letters .lrow { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; background: none; border: 0; border-left: 3px solid transparent; padding: var(--sp-2) var(--sp-3); color: inherit; }
-    .letters .lrow.on { background: var(--raised); border-left-color: var(--accent); }
-    .letters .lrow.new > span:first-child { font-weight: 600; }
-    .letters .letter p { margin: var(--sp-2) 0; line-height: 1.4; }
-    .letters .lacts { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
     .chronicle { position: absolute; left: 8px; top: calc(var(--top-h, 48px) + 8px); width: min(620px, calc(100% - 16px)); max-height: calc(100% - var(--top-h, 48px) - 24px); overflow: auto; padding: var(--sp-4) var(--sp-6) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); z-index: 6; background: var(--window); box-shadow: var(--shadow-over); }
     .chronicle .tabs { display: flex; gap: var(--sp-2); }
     .chronicle .lacts { display: flex; gap: var(--sp-4); align-items: center; flex-wrap: wrap; }

@@ -8,6 +8,7 @@ import { db } from '../../src/content';
 import { HOUR } from '../../src/engine/core/calendar';
 import { apply, newPlant } from '../../src/engine/engine';
 import { modeOf } from '../../src/engine/heads';
+import { lettersView } from '../../src/sim/letters';
 import { lettersOf } from '../../src/engine/letters';
 import { fromSave, toSave } from '../../src/engine/save';
 import type { Notice, PlantState } from '../../src/engine/types';
@@ -45,7 +46,10 @@ describe('письма сценария 1', () => {
     expect(Object.values(s.trucks).some(t => t.po === truck.thing)).toBe(false);
     expect(rec(s, 'quarantine')).toBeDefined();
     expect(seen.some(n => n.kind === 'letter' && n.id === 'let.c1.quarantine')).toBe(true);
-    expect(s.lots[rec(s, 'quarantine')!.thing!].po).toBe(truck.thing);
+    const lot = rec(s, 'quarantine')!.thing!;
+    expect(s.lots[lot].po).toBe(truck.thing);
+    const letter = lettersView(db, s).rows.find(r => r.id === 'let.c1.quarantine')!;
+    expect(letter.go).toEqual({ panel: 'lab', target: { lot, code: letter.facts.lot! } });
     // карантин отдаёт склад, когда кончится, — не раньше
     expect(modeOf(s, 'wms')).toBe('auto');
   });

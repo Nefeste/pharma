@@ -271,6 +271,8 @@ Game.create(document.getElementById('view')!, store, quality, q.get('art') === '
     if (has('fastff')) g.drawFF = false;
     if (has('bench')) {
       // бенч сцены — директором: экран «Кем вы будете» не заслоняет снимки
+      // В упакованной игре нет параметра scn. Закрываем экран кампании, как при явном выборе сцены.
+      store.set({ campaign: { open: false } });
       g.actions.pickSeat('director');
       g.actions.takeSeats();
       const { BENCH_LAYERS, runBench } = await import('./bench');

@@ -34,7 +34,11 @@ export interface LetterFacts {
 }
 
 /** Куда ведёт «Показать»: вещь на полу или карточка, панель окна, досье серии. */
-export type LetterGo = { thing: Thing } | { panel: 'lab' | 'morning' | 'goals' | 'portfolio' } | { dossier: number };
+export type LetterGo =
+  | { thing: Thing }
+  | { panel: 'lab'; target?: { lot: string; code: [number, number, number] } }
+  | { panel: 'morning' | 'goals' | 'portfolio' }
+  | { dossier: number };
 
 export interface LetterRow {
   id: Id;
@@ -90,7 +94,8 @@ function goOf(s: PlantState, l: Letter, r: LetterRec): LetterGo | undefined {
     const tr = Object.values(s.trucks).find(t => t.po === id);
     return tr ? { thing: { kind: 'truck', n: Number(tr.id.slice(1)), customer: false } } : undefined;
   }
-  if (s.lots[id]) return { panel: 'lab' };
+  const lot = s.lots[id];
+  if (lot) return { panel: 'lab', target: { lot: id, code: [lot.code.y, lot.code.m, lot.code.n] } };
   if (s.batches[id]) return { dossier: Number(id.slice(1)) };
   if (s.orders[id]) return { thing: { kind: 'order', n: Number(id.slice(1)) } };
   if (s.deviations[id]) return { thing: { kind: 'dev', n: Number(id.slice(1)) } };

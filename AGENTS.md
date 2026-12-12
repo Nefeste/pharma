@@ -1,8 +1,8 @@
 This is «Фармзавод» (working title), a pharmaceutical plant management simulator for PC (Steam):
 warehouse, production, quality control, packaging lines, maintenance, staff, planning, market and
 money, built on a deterministic model of a real plant (a "digital twin" under the game). It is the
-second PC game of the «Горница» studio, after `Nefeste/bolnitsa`. The project is at **stage A —
-prototype**: see `STATUS.md` and `docs/specs/2026-10-prototype.md`.
+second PC game of the «Горница» studio, after `Nefeste/bolnitsa`. See `STATUS.md` for the current
+milestone and `docs/07-roadmap.md` for the order of work.
 
 ## Studio charter — read first
 

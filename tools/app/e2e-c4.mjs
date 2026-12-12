@@ -1,4 +1,5 @@
 // Д2, шаг 1. Кампания → «Капсулы» → выбор места → письмо заказчика → «Портфель».
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openGame, steps } from './e2e-build.mjs';
 
@@ -58,17 +59,82 @@ export async function c4Part({ browser, port, out, ok, fail, errors, requests, q
     const oee = page.locator('[data-test=goals] [data-goal=capsuleOee]');
     if (!(await oee.innerText()).includes('Нет данных')) throw new Error('До первого капсулирования у OEE должно быть «Нет данных»');
     await page.locator('[data-test=goals] .close').click();
+    await page.evaluate(() => window.__game.actions.setSpeed(0));
+    await page.locator('[data-test=portfolio-open]').click();
+    await delivery.waitFor();
+    await page.locator('#portfolio .close').click();
     const controls = steps(page, { out, fail, shots: [], feel: [] });
     for (const seat of ['production', 'quality']) {
       await controls.seats([seat]);
       const portfolio = page.locator('[data-test=portfolio]');
       if (!(await portfolio.isVisible())) await page.locator('[data-test=portfolio-open]').click();
       await portfolio.locator(`[data-test=capsule-${seat}-hint]`).waitFor();
+      await portfolio.locator('.close').click();
     }
-    ok('«Капсулы»: письмо заказчика, цели поставки и OEE, подсказки производства и качества');
+    if (process.env.C4_SAVE) await contractDecision(page, out, ok);
+    ok('«Капсулы» — письмо заказчика, цели поставки и OEE, посты производства и качества');
   } catch (error) {
+    await page.screenshot({ path: join(out, 'c4-error.png') });
     fail(`«Капсулы»: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
     await ctx.close();
   }
+}
+
+// Снимок прямо перед решением создаёт tools/bench/capsules.ts --out <файл>.
+async function contractDecision(page, out, ok) {
+  const save = await readFile(process.env.C4_SAVE, 'utf8');
+  const ui = id => page.locator('[data-test="' + id + '"]');
+  const snap = name => page.screenshot({ path: join(out, 'c4-' + name + '.png') });
+  const load = async () => {
+    const error = await page.evaluate(async json => {
+      const g = window.__game;
+      g.actions.setSpeed(0);
+      if (g.store.get().portfolio.open) g.actions.togglePortfolio();
+      return g.client.load(json);
+    }, save);
+    if (error) throw new Error(error);
+    await ui('portfolio-open').click();
+    await ui('delivery-review').waitFor();
+  };
+  await load();
+  const review = ui('delivery-review');
+  const n = await review.getAttribute('data-n');
+  if (!n) throw new Error('В сохранении нет предложения под договор');
+  await snap('decision');
+  await review.press('Enter');
+  const ask = ui('delivery-proposal').locator('[data-test=journal-row]');
+  if (await ask.getAttribute('data-n') !== n) throw new Error('Открыто другое предложение');
+  if (await ui('journal').locator(`[data-test=journal-row][data-n="${n}"]`).count() !== 1) throw new Error('Предложение дублируется');
+  await snap('journal');
+  await ask.locator('[data-test=ask-accept]').click();
+  await ui('delivery-answer').locator('[data-test=ask-end][data-how=ok]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.id === 'delivery-title');
+  if (!/в работе 1/.test(await ui('delivery-batches').innerText()) ||
+      !/Отгружено 0 из/.test(await ui('portfolio-delivery').innerText()) ||
+      await page.evaluate(() => window.__game.speed)) throw new Error('Потеряны задание, объём или пауза');
+  await snap('accepted');
+  await ui('portfolio-delivery-order').click();
+  await page.waitForFunction(() => document.activeElement?.id === 'card-title');
+  await page.keyboard.press('Escape');
+  if (!await ui('portfolio-delivery-order').evaluate(el => el === document.activeElement)) throw new Error('Нет возврата из заказа');
+  await load();
+  if (await review.getAttribute('data-n') !== n) throw new Error('Не восстановилось предложение');
+  await review.click();
+  await ui('delivery-proposal').locator('[data-test=ask-decline]').press('Enter');
+  await ui('delivery-answer').locator('[data-test=ask-end][data-how=no]').waitFor();
+  await ui('delivery-back').click();
+  if (!/в работе 0/.test(await ui('delivery-batches').innerText())) throw new Error('Отклонённое предложение стало заданием');
+  await page.evaluate(() => window.__game.actions.setLang('en'));
+  await page.waitForFunction(() => document.documentElement.lang === 'en');
+  if (!/Planning mode/.test(await review.innerText())) throw new Error('Нет перевода режима планирования');
+  for (const k of [0.75, 2, 1]) {
+    await page.evaluate(k => window.__game.actions.setScale(k), k);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    if (!await ui('portfolio').evaluate(el => el.scrollWidth <= el.clientWidth + 1)) throw new Error('Обрезан договор при масштабе ' + k);
+  }
+  await page.evaluate(() => window.__game.actions.setLang('ru'));
+  await page.locator('#portfolio .close').click();
+  ok('Из договора к нужной записи, принятие, Esc, заказ, загрузка, отказ и перевод');
 }

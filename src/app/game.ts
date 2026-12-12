@@ -413,8 +413,10 @@ export class Game {
       this.selected = undefined;
       this.notices.length = 0;
       this.morningSeen = Number.NEGATIVE_INFINITY;
-      const lab = this.store.get().lab;
+      const { lab, journal, portfolio } = this.store.get();
       this.store.set({
+        ...(journal.delivery ? { journal: { open: false, page: 0 } } : {}),
+        ...(portfolio.open ? { portfolio: { open: true } } : {}),
         morning: { open: false }, pauseReason: undefined, selected: undefined, card: undefined, cardFocus: undefined,
         lab: { ...lab, rush: undefined, target: undefined, loadId: (lab.loadId ?? 0) + 1, view: undefined, chart: undefined },
       });
@@ -1526,7 +1528,9 @@ export class Game {
       const g = this.store.get().goals;
       this.store.set({ goals: { ...g, open: !g.open }, ...(!g.open ? this.rightClosed('goals') : {}) });
       if (g.open) document.querySelector<HTMLButtonElement>('.departments [data-id=goals]')?.focus({ preventScroll: true });
-      if (this.scenario.inspection) this.sendViews();
+      // Цели закрывают и другие панели. Без отписки повторное открытие на паузе
+      // оставит пустую панель: поток уже отправлял тот же вид.
+      this.sendViews();
       this.seenLetters();
     },
     selfInspection: cmd => this.client.command(cmd),
@@ -1673,24 +1677,29 @@ export class Game {
     },
     toggleJournal: () => {
       // закрыли — запись, на которой открывали, больше не раскрыта; отбор остаётся
-      const { focus, ...j } = this.store.get().journal;
+      const { focus, delivery, ...j } = this.store.get().journal;
+      if (j.open && delivery) {
+        this.store.set({ journal: { open: false, page: 0 }, portfolio: { open: true, returning: true } });
+        this.sendViews();
+        return;
+      }
       const open = !j.open;
       this.store.set({ journal: { ...j, open, ...(open && focus !== undefined ? { focus } : {}) }, ...this.rightClosed('journal'), ...(open ? this.bigClosed() : {}) });
       this.sendViews();
     },
-    openJournal: focus => {
+    openJournal: (focus, delivery) => {
       // «Почему?» (Б5а): журнал на этой записи — без отбора, чтобы она была видна; запись раскрыта. Досье серии — поверх
       // всего: его закрывают, к серии ведёт «К вещи»
       const j = this.store.get().journal;
       const keep = focus !== undefined ? { focus } : { ...(j.seat ? { seat: j.seat } : {}), ...(j.who ? { who: j.who } : {}) };
-      this.store.set({ journal: { open: true, page: 0, ...keep, ...(j.view ? { view: j.view } : {}) }, ...this.rightClosed('journal'), ...this.bigClosed(), ...(this.store.get().dossier.open ? { dossier: { open: false } } : {}) });
+      this.store.set({ journal: { open: true, page: 0, ...keep, ...(delivery ? { delivery } : {}), ...(!delivery && j.view ? { view: j.view } : {}) }, ...this.rightClosed('journal'), ...this.bigClosed(), ...(this.store.get().dossier.open ? { dossier: { open: false } } : {}) });
       this.sendViews();
     },
     setJournal: patch => {
       const j = this.store.get().journal;
       const seat = patch.seat === null ? undefined : (patch.seat ?? j.seat);
       const who = patch.who === null ? undefined : (patch.who ?? j.who);
-      this.store.set({ journal: { open: j.open, page: patch.page ?? 0, ...(seat ? { seat } : {}), ...(who ? { who } : {}), ...(j.view ? { view: j.view } : {}) } });
+      this.store.set({ journal: { open: j.open, delivery: j.delivery, page: patch.page ?? 0, ...(seat ? { seat } : {}), ...(who ? { who } : {}), ...(j.view ? { view: j.view } : {}) } });
       this.sendViews();
     },
     watch: key => {
@@ -1967,7 +1976,7 @@ export class Game {
       ...(keep !== 'cash' ? { cash: { ...h.cash, open: false } } : {}),
       ...(keep !== 'lab' ? { lab: { ...h.lab, open: false, rush: undefined } } : {}),
       ...(keep !== 'now' ? { now: { ...h.now, open: false } } : {}),
-      ...(keep !== 'journal' ? { journal: { ...h.journal, open: false } } : {}),
+      ...(keep !== 'journal' ? { journal: { ...h.journal, open: false, delivery: undefined } } : {}),
       ...(keep && h.gantt.open ? { gantt: { ...ganttKept(h.gantt), open: false } } : {}),
     };
   }

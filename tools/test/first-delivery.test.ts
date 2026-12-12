@@ -168,8 +168,26 @@ describe('первый договор «Капсул»', () => {
     const order = contract.delivery.order;
     const hasBatch = () => Object.values(s.batches).some(b => b.for?.kind === 'order' && b.for.order === order);
     expect(hasBatch()).toBe(false);
-    apply(d, s, { kind: 'accept', n: s.heads.open[key] });
+    const n = s.heads.open[key];
+    const view = portfolioView(d, s);
+    expect(view.rows[0].product).toBe(FLU);
+    expect(view.delivery?.planning).toEqual({ mode: 'advise', ask: n, active: 0, released: 0 });
+    const saved = toSave(s);
+    const delegated = fromSave(d, saved);
+    apply(d, delegated, { kind: 'mode', head: 'plan', mode: 'auto' });
+    expect(portfolioView(d, delegated).delivery?.planning).toEqual({ mode: 'auto', active: 0, released: 0 });
+    const declined = fromSave(d, saved);
+    apply(d, declined, { kind: 'decline', n });
+    expect(portfolioView(d, declined).delivery?.planning).toEqual({ mode: 'advise', active: 0, released: 0 });
+    apply(d, s, { kind: 'accept', n });
     expect(hasBatch()).toBe(true);
+    expect(portfolioView(d, s).delivery).toMatchObject({ shipped: 0, planning: { active: 1, released: 0 } });
+    expect(portfolioView(d, s).delivery?.planning?.ask).toBeUndefined();
+    const batch = Object.values(s.batches).find(b => b.for?.kind === 'order' && b.for.order === order)!;
+    batch.status = 'cancelled';
+    expect(portfolioView(d, s).delivery?.planning?.active).toBe(0);
+    batch.status = 'released';
+    expect(portfolioView(d, s).delivery).toMatchObject({ shipped: 0, planning: { active: 0, released: 1 } });
   });
 
   test('два рейса, та же запись заказа после загрузки, только товар в обороте; досрочная полная поставка засчитана', () => {
@@ -184,7 +202,7 @@ describe('первый договор «Капсул»', () => {
     until(d, s, () => order().lines[0].shipped === 2);
     expect(order().status).toBe('open');
     expect(Object.values(s.shipments).flatMap(sh => sh.cases.map(c => c.lot))).toEqual([valid, valid]);
-    expect(portfolioView(d, s).delivery).toMatchObject({ status: 'open', shipped: 2, cases: 4 });
+    expect(portfolioView(d, s).delivery).toMatchObject({ status: 'open', shipped: 2, cases: 4, reserved: 0 });
     expect(goalsNow(d, s)).toMatchObject({ ended: false, goals: [{ v: 2, met: false }] });
     expect(lettersView(d, s).rows.find(r => r.id === 'let.c4.ready')?.go).toEqual({ thing: { kind: 'order', n: Number(id.slice(1)) } });
     s = fromSave(d, toSave(s));
@@ -194,7 +212,8 @@ describe('первый договор «Капсул»', () => {
     expect(Object.values(s.orders)).toHaveLength(1);
     expect(Object.values(s.shipments).map(sh => sh.orders)).toEqual([[id], [id]]);
     expect(record().closed).toBe(true);
-    expect(portfolioView(d, s).delivery).toMatchObject({ status: 'done', shipped: 4 });
+    expect(portfolioView(d, s).delivery).toMatchObject({ status: 'done', shipped: 4, reserved: 0, completed: s.shipments[order().shipment!].t });
+    expect(portfolioView(d, s).delivery?.planning).toBeUndefined();
     const result = goalsNow(d, s);
     expect(result).toMatchObject({ ended: true, goals: [{ v: 4, met: true }] });
     expect(notes.filter(n => n.kind === 'scenarioEnd')).toHaveLength(1);
@@ -229,7 +248,8 @@ describe('первый договор «Капсул»', () => {
     expect(result).toMatchObject({ ended: true, goals: [{ v: 0, met: false }] });
     cases(d, s, 4, true);
     const late = until(d, s, () => order.status === 'late');
-    expect(portfolioView(d, s).delivery).toMatchObject({ status: 'late', shipped: 4 });
+    expect(portfolioView(d, s).delivery).toMatchObject({ status: 'late', shipped: 4, completed: s.shipments[order.shipment!].t });
+    expect(portfolioView(d, s).delivery?.planning).toBeUndefined();
     expect(late.some(n => n.kind === 'scenarioEnd')).toBe(false);
     expect(goalsNow(d, fromSave(d, toSave(s)))).toEqual(result);
   }, 60_000);

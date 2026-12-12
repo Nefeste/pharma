@@ -4,7 +4,7 @@
 // «Почему?», которое открывает журнал на записи. С Б5б — режимы отделов взятых постов полосой сверху, предложения
 // руководителей — «Ждут вашего решения» с «Принять» и «Отклонить», у ответа — кто и когда ответил. Вид собирает поток
 // расчёта (src/sim/journal.ts); слова — здесь и в src/i18n/.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SEATS, type SeatId } from '../content/types';
 import { momentOf, type Ymd } from '../engine/core/calendar';
 import { KEEP } from '../engine/journal';
@@ -705,8 +705,15 @@ export function Journal({ hud, actions }: { hud: Hud; actions: Actions }) {
   const [shown, setShown] = useState<number | undefined>(undefined);
   // запись, на которой открыли журнал («Почему?»), — раскрыта, пока игрок не раскроет другую
   const openN = shown ?? v?.focus;
+  const back = useRef<HTMLButtonElement>(null);
+  const proposal = j.delivery && j.focus !== undefined ? v?.asks.find(r => r.n === j.focus) : undefined;
+  const answer = j.delivery && j.focus !== undefined ? v?.rows.find(r => r.n === j.focus && r.ask?.end) : undefined;
+  const asks = proposal ? v?.asks.filter(r => r !== proposal) ?? [] : v?.asks ?? [];
+  useEffect(() => {
+    if (j.delivery && v) back.current?.focus({ preventScroll: true });
+  }, [j.delivery, j.focus, !!v, proposal?.n]);
   return (
-    <div className="stock panel journal" id="journal" role="dialog" aria-labelledby="journal-title" data-test="journal">
+    <div className="stock panel journal" id="journal" data-contract={!!j.delivery} role="dialog" aria-labelledby="journal-title" data-test="journal">
       <div className="phead">
         <b id="journal-title">{T.journal.title}</b>
         <span className="muted">{T.journal.question}</span>
@@ -714,11 +721,21 @@ export function Journal({ hud, actions }: { hud: Hud; actions: Actions }) {
           ✕
         </button>
       </div>
+      {j.delivery && <div className="delivery-return">
+        <button ref={back} type="button" data-test="delivery-back" onClick={() => actions.toggleJournal()}>{T.project.delivery.back(j.delivery)}</button>
+        {answer?.ask && <div role="status" data-test="delivery-answer">
+          <AskLine n={answer.n} ask={answer.ask} start={hud.start} actions={actions} />
+        </div>}
+        {proposal && <ul className="jlist" data-test="delivery-proposal">
+          <Row row={proposal} start={hud.start} actions={actions} open={openN === proposal.n}
+            toggle={() => setShown(openN === proposal.n ? -1 : proposal.n)} />
+        </ul>}
+      </div>}
       {v ? <ModeBar list={v.modes} actions={actions} /> : null}
-      {v && (v.asks.length > 0 || v.modes.length > 0) ? (
+      {v && (asks.length > 0 || (!proposal && v.modes.length > 0)) ? (
         <div className="jasks" data-test="journal-asks">
           <div className="msec">{T.journal.ask.title}</div>
-          {v.asks.length > 0 ? <AskRows rows={v.asks} start={hud.start} actions={actions} /> : <div className="muted">{T.journal.ask.none}</div>}
+          {asks.length > 0 ? <AskRows rows={asks} start={hud.start} actions={actions} /> : <div className="muted">{T.journal.ask.none}</div>}
         </div>
       ) : null}
       {v && v.memos.length > 0 ? (
@@ -757,7 +774,7 @@ export function Journal({ hud, actions }: { hud: Hud; actions: Actions }) {
       {v && v.rows.length === 0 ? <div className="muted empty">{T.journal.empty}</div> : null}
       {v && v.rows.length > 0 ? (
         <ul className="jlist">
-          {v.rows.map(r => (
+          {v.rows.filter(r => r.n !== proposal?.n).map(r => (
             <Row key={r.n} row={r} start={hud.start} open={openN === r.n} toggle={() => setShown(openN === r.n ? -1 : r.n)} actions={actions} />
           ))}
         </ul>

@@ -56,7 +56,7 @@
 12. [`reports/`](reports/) — отчёты: журнал проверок среза
     ([`reports/2026-10-slice-checks.md`](reports/2026-10-slice-checks.md)), пилот Blender
     ([`reports/2026-11-blender-pilot.md`](reports/2026-11-blender-pilot.md)),
-    [баланс «Капсул»](reports/2026-12-capsules-balance.md), [наблюдения до визита](reports/2026-12-inspection-baseline.md),
+    [баланс «Капсул»](reports/2026-12-capsules-balance.md), [первый договор и решения](reports/2026-12-capsules-decisions.md), [наблюдения до визита](reports/2026-12-inspection-baseline.md),
     [Lean и управление потоком](reports/2026-12-lean-flow.md),
     [первый аудит очереди и приоритетов · 0.0.116](reports/critic/2026-12-12-0.0.116-s1-r1.md),
     [повтор пути и крупный план · 0.0.118](reports/2026-12-queue.md).

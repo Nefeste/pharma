@@ -76,7 +76,7 @@ export function Letters({ hud, actions }: { hud: Hud; actions: Actions }) {
   const waiting = at?.facts.eta !== undefined && !at.facts.here && !at.end;
   // Оставляем письмо смонтированным, чтобы Esc вернул раскрытую запись и её прокрутку.
   const atSample = hud.lab.open && hud.selected?.kind === 'unit' && hud.cardFocus?.section === 'title';
-  const covered = atSample || active && go && ('thing' in go || 'dossier' in go || go.panel === 'portfolio' || go.panel === 'morning');
+  const covered = (hud.journal.open && !!hud.journal.delivery) || atSample || active && go && ('thing' in go || 'dossier' in go || go.panel === 'portfolio' || go.panel === 'morning');
   return (
     <div className="letters panel" role="dialog" aria-labelledby="letters-title" data-test="letters" ref={panel} hidden={covered}>
       <div className="phead">

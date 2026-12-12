@@ -8,7 +8,7 @@ import { lettersOf } from '../engine/letters';
 import { firstDeliveryOf } from '../engine/first-delivery';
 import type { LetterRec, PlantState } from '../engine/types';
 import type { Thing } from './views';
-import { inspectionAt } from './inspection';
+import { inspectionAt } from '../engine/inspection';
 
 export interface LettersQuery {
   view: 'letters';

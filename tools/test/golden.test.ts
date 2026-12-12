@@ -457,5 +457,6 @@ const GOLDEN = {
     lots: 158, released: 150, rejected: 1, units: 115, tests: 213, batches: 45, tablets: 11733992, packs: 698488, cases: 4063, deviations: 4, trucks: 0, tasks: 18,
     orders: 65, onTime: 61, short: 2, shipped: 3963, cash: 2428831168, waits: 44630093, moved: 13178323, walked: 31295015, shifts: 62, major: 106, changes: 34,
   },
-  print: '0a682fbe',
+  // Д3, шаг 2: новый номер схемы сохранения, итоги обычного прогона те же.
+  print: 'a8a58777',
 };

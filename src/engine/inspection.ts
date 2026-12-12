@@ -1,0 +1,163 @@
+// Д3. Свои записи завода и маршрут самоинспекции. И сводка, и обход читают один набор оснований.
+import type { ContentDb, Text } from '../content/types';
+import { WORKS, valid } from './assets';
+import { playerStart } from './carry';
+import { schedule } from './core/agenda';
+import { addMonths, DAY, daysFromCivil, momentOf, workdayOnOrAfter } from './core/calendar';
+import { dueOf } from './devclass';
+import { accessOf, fieldTo, route } from './nav';
+import { classOf, placesOf, roomAt } from './places';
+import { planOf, travel, type PlantPlan, type Point } from './plant';
+import { knows, rowsOf } from './quals';
+import { held } from './seats';
+import type { SiteError } from './site/checks';
+import { errorsOf, thingRoom } from './site/edit';
+import { WALK } from './staff';
+import type { AssetFamily, Notice, PlantEvent, PlantState, Refusal } from './types';
+import { calOf } from './workdays';
+
+export const INSPECTION_COMMON = 'common';
+
+type Layout = Extract<SiteError, { code: 'washDoors' | 'oneAirlock' | 'amenity' | 'rejectedShared' }>;
+export type Observation = (
+  | { kind: 'training'; id: string; tab: number; role: string; docs: string[] }
+  | { kind: 'assets'; id: string; type: string; family: AssetFamily; inv: number; missing: typeof WORKS[number][] }
+  | { kind: 'deviations'; id: string; due: number }
+  | { kind: 'layout'; code: Layout['code']; ref: string; room?: string }
+) & { area: string };
+
+interface Stop {
+  area: string;
+  /** Снимок названия участка на случай последующей перестройки; для общих записей используется строка окна. */
+  name?: Text;
+  check?: { at: number; observations: Observation[] } | { at: number; unreachable: true };
+}
+
+export interface SelfInspection {
+  id: number;
+  started: number;
+  stops: Stop[];
+  room?: string;
+  end?: { at: number; interrupted?: true };
+}
+
+export type SelfInspectionCommand = { kind: 'selfInspection' } & (
+  | { op: 'start'; areas: string[] }
+  | { op: 'visit'; id: number; area: string }
+  | { op: 'stop'; id: number }
+);
+
+export function inspectionAt(db: ContentDb, s: Pick<PlantState, 'start' | 'scenario'>): number | undefined {
+  const plan = db.scenarios[s.scenario].inspection;
+  if (!plan) return undefined;
+  const start = momentOf(s.start, playerStart(db, s)).day;
+  const day = workdayOnOrAfter(calOf(db, s), addMonths(start, plan.months));
+  return (day - daysFromCivil(s.start)) * DAY;
+}
+
+export function inspectionEvidence(db: ContentDb, s: PlantState): Observation[] {
+  const day = momentOf(s.start, s.t).day;
+  const plan = planOf(db, s.plan);
+  const places = placesOf(s.plan);
+  const area = (room: string | undefined) => (room ? places.areaOf[room] : undefined) ?? INSPECTION_COMMON;
+  const found: Observation[] = [];
+  for (const p of Object.values(s.people)) {
+    const docs = rowsOf(db, p).filter(code => !knows(db, p, code, day));
+    if (docs.length === 0) continue;
+    const post = plan.posts[p.role];
+    found.push({ kind: 'training', id: p.id, tab: p.tab, role: p.role, docs, area: area(post && roomAt(s.plan, post.x, post.z)) });
+  }
+  for (const a of Object.values(s.assets)) {
+    if (a.path) continue;
+    const cls = classOf(db, a);
+    const missing = WORKS.filter(work => cls[work] && !valid(a, work, day));
+    if (missing.length > 0) found.push({ kind: 'assets', id: a.id, type: a.type, family: a.family, inv: a.inv, missing, area: area(places.thing[a.id]?.room) });
+  }
+  for (const d of Object.values(s.deviations)) {
+    const due = dueOf(db, s, d);
+    if (d.status !== 'open' || due > s.t) continue;
+    const b = d.batch ? s.batches[d.batch] : undefined;
+    const room = b?.records.find(r => r.stage === d.stage)?.room
+      ?? (b && d.stage && db.recipes[b.recipe]?.stages[b.stage]?.id === d.stage ? b.room : undefined);
+    found.push({ kind: 'deviations', id: d.id, due, area: area(room) });
+  }
+  for (const e of errorsOf(db, s.plan)) {
+    switch (e.code) {
+      case 'amenity':
+      case 'washDoors':
+      case 'oneAirlock':
+      case 'rejectedShared': {
+        const room = e.code === 'rejectedShared' ? s.plan.rooms[thingRoom(db, s.plan, 'zone', e.zone)]?.id : e.room;
+        found.push({ kind: 'layout', code: e.code, ref: e.code === 'rejectedShared' ? e.zone : e.room, room, area: area(room) });
+      }
+    }
+  }
+  return found;
+}
+
+export function inspectionAreas(s: PlantState): Pick<Stop, 'area' | 'name'>[] {
+  return [...s.plan.areas.filter(a => a.rooms.length > 0).map(a => ({ area: a.code, name: a.name })), { area: INSPECTION_COMMON }];
+}
+
+export const mayInspect = (s: PlantState) => {
+  const seats = held(s);
+  return !!seats?.some(seat => seat === 'director' || seat === 'quality');
+};
+
+function reachable(plan: PlantPlan, point: Point | undefined): point is Point {
+  if (!point) return false;
+  const at = accessOf(plan.nav, point, 'walk');
+  const entry = accessOf(plan.nav, plan.entrance, 'walk');
+  return at >= 0 && entry >= 0 && fieldTo(plan.nav, 'walk', entry)[at] >= 0;
+}
+
+export function selfInspectionCommand(db: ContentDb, s: PlantState, cmd: SelfInspectionCommand, notices: Notice[]): number | undefined {
+  const refuse = (why: Refusal, detail?: string) => {
+    notices.push({ kind: 'refused', cmd: cmd.kind, why, detail });
+    return undefined;
+  };
+  if (!db.scenarios[s.scenario].inspection || s.t < playerStart(db, s)) return refuse('noSelfInspection');
+  if (!mayInspect(s)) return refuse('notYours', 'quality');
+  const journal = s.story.inspections;
+  const last = journal?.at(-1);
+  if (cmd.op === 'start') {
+    if (last && !last.end) return refuse('inspectionUnderway');
+    const want = new Set(cmd.areas);
+    const stops = inspectionAreas(s).filter(a => want.has(a.area));
+    if (!stops.length || stops.length !== want.size) return refuse('inspectionArea');
+    const entry = { id: (last?.id ?? 0) + 1, started: s.t, stops };
+    (s.story.inspections ??= []).push(entry);
+    return undefined;
+  }
+  if (!last || last.end || cmd.id !== last.id) return refuse('noSelfInspection');
+  if (cmd.op === 'stop') {
+    last.end = { at: s.t, interrupted: true };
+    return undefined;
+  }
+  const stop = last.stops.find(a => !a.check);
+  if (stop?.area !== cmd.area) return refuse('inspectionArea');
+  const plan = planOf(db, s.plan);
+  const previous = last.room ? plan.room[last.room] : undefined;
+  const from = reachable(plan, previous) ? previous : plan.entrance;
+  const room = s.plan.areas.find(a => a.code === stop.area)?.rooms.find(id => reachable(plan, plan.room[id]));
+  const to = room ? plan.room[room] : stop.area === INSPECTION_COMMON ? plan.entrance : undefined;
+  if (!to) {
+    stop.check = { at: s.t, unreachable: true };
+    if (last.stops.every(a => a.check)) last.end = { at: s.t };
+    return undefined;
+  }
+  const seconds = Math.max(1, travel(plan, from, to, WALK));
+  const at = s.t + seconds;
+  schedule(s.agenda, at, { kind: 'inspectionArrival', id: last.id, area: stop.area, room });
+  notices.push({ kind: 'inspectionWalk', path: route(plan.nav, from, to, 'walk'), seconds });
+  return at;
+}
+
+export function inspectionArrival(db: ContentDb, s: PlantState, ev: Extract<PlantEvent, { kind: 'inspectionArrival' }>) {
+  const last = s.story.inspections?.at(-1);
+  const stop = last?.stops.find(a => !a.check);
+  if (!last || last.end || last.id !== ev.id || stop?.area !== ev.area) return;
+  last.room = ev.room;
+  stop.check = { at: s.t, observations: inspectionEvidence(db, s).filter(o => o.area === ev.area) };
+  if (last.stops.every(a => a.check)) last.end = { at: s.t };
+}

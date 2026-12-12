@@ -835,7 +835,7 @@ export function viewOf(db: ContentDb, s: PlantState, q: ViewQuery): ViewData {
       return portfolioView(db, s);
     // цели сценария (Б9): что видно сейчас и итог в конце срока
     case 'goals':
-      return goalsView(db, s);
+      return goalsView(db, s, q.inspectionJournal);
     // письма сценария (Б9): пришедшие, что в них подставить и куда ведёт «Показать»
     case 'letters':
       return lettersView(db, s);

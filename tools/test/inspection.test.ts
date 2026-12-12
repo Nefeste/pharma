@@ -4,6 +4,7 @@ import { playerStart, carryBlock } from '../../src/engine/carry';
 import { DAY, HOUR, momentOf } from '../../src/engine/core/calendar';
 import { apply, newPlant } from '../../src/engine/engine';
 import { deliveryDeadline, firstDeliveryOf } from '../../src/engine/first-delivery';
+import { INSPECTION_COMMON, inspectionAreas } from '../../src/engine/inspection';
 import { fromSave, toSave } from '../../src/engine/save';
 import { inspectionView } from '../../src/sim/inspection';
 import { lettersView } from '../../src/sim/letters';
@@ -48,4 +49,72 @@ test('после срока «Капсул» остаётся межсезонь
   s.t = playerStart(db, next) - db.scenarios[next.scenario].warm + HOUR;
   expect(carryBlock(db, s)).toBe('tooLate');
   expect(db.scenarios['scn.c4'].inspection).toBeUndefined();
+}, 60_000);
+
+const readWalk = async () => fromSave(db, await Bun.file(new URL('./fixtures/save-v55.json', import.meta.url)).text());
+
+test('самоинспекция: наблюдение сохраняется после прерывания и ремонта, повтор читает новые записи', async () => {
+  const s = await readWalk();
+  const first = s.story.inspections![0];
+  const [visited, pending] = first.stops;
+  const before = visited.check!;
+  if (!('observations' in before)) throw new Error('в образце нет проверенной остановки');
+  const finding = before.observations.find(row => row.kind === 'assets')!;
+  expect(finding).toBeDefined();
+  expect(pending.area).toBe(INSPECTION_COMMON);
+  expect(pending.check).toBeUndefined();
+  expect(inspectionView(db, s, true)?.walk?.journal[0].stops[0].check).toMatchObject({ observations: expect.arrayContaining([
+    expect.objectContaining({ id: finding.id, thing: expect.objectContaining({ kind: 'equipment' }) }),
+  ]) });
+  apply(db, s, { kind: 'selfInspection', op: 'stop', id: first.id });
+  expect(first.end).toEqual({ at: s.t, interrupted: true });
+  const saved = fromSave(db, toSave(s));
+  expect(saved.story.inspections).toEqual(s.story.inspections);
+  const asset = saved.assets[finding.id];
+  const original = newPlant(db, { scenario: 'scn.c5' }).assets[finding.id];
+  asset.recs = original.recs;
+  asset.visit = undefined;
+  apply(db, saved, { kind: 'selfInspection', op: 'start', areas: [visited.area] });
+  const command = { kind: 'selfInspection', op: 'visit', id: 2, area: visited.area } as const;
+  const start = saved.t;
+  const notices = apply(db, saved, command);
+  expect(notices.some(n => n.kind === 'inspectionWalk' && n.seconds > 0 && n.path.length > 1)).toBe(true);
+  expect(saved.t).toBeGreaterThan(start);
+  const [past, repeat] = saved.story.inspections!;
+  expect(past.stops[0].check).toEqual(before);
+  expect(repeat.end).toEqual({ at: saved.t });
+  expect(repeat.stops[0].check).toMatchObject({ at: saved.t, observations: expect.not.arrayContaining([expect.objectContaining({ id: finding.id })]) });
+  expect(apply(db, saved, command)).toContainEqual(expect.objectContaining({ kind: 'refused', why: 'noSelfInspection' }));
+  expect(saved.story.inspections).toHaveLength(2);
+}, 60_000);
+
+test('самоинспекция: прежнее сохранение начинает без журнала, снабжение читает его без права вести обход', async () => {
+  const s = await readWalk();
+  const old = { ...s, schema: 54, story: { ...s.story, inspections: undefined } };
+  expect(fromSave(db, toSave(old)).story.inspections).toBeUndefined();
+  apply(db, s, { kind: 'seat', seats: ['supply'] });
+  expect(inspectionView(db, s, true)?.walk).toMatchObject({ allowed: false, journal: [{ id: 1 }] });
+  const event = { kind: 'selfInspection', op: 'visit', id: 1, area: INSPECTION_COMMON } as const;
+  expect(apply(db, s, event)).toContainEqual(expect.objectContaining({ kind: 'refused', why: 'notYours', detail: 'quality' }));
+  expect(s.story.inspections![0].stops[1].check).toBeUndefined();
+  apply(db, s, { kind: 'seat', seats: ['director'] });
+  apply(db, s, event);
+  expect(s.story.inspections![0].end).toEqual({ at: s.t });
+}, 60_000);
+
+test('самоинспекция: меняющийся план не теряет остановку и не связывает старый инвентарный номер с новой единицей', async () => {
+  const s = await readWalk();
+  const entry = s.story.inspections![0];
+  const check = entry.stops[0].check!;
+  if (!('observations' in check)) throw new Error('в образце нет проверенной остановки');
+  const old = check.observations.find(row => row.kind === 'assets')!;
+  s.assets[old.id].inv += 1000;
+  const view = inspectionView(db, s, true)?.walk?.journal[0].stops[0].check;
+  expect(view).toMatchObject({ observations: expect.arrayContaining([expect.objectContaining({ id: old.id, inv: old.inv, thing: undefined })]) });
+  apply(db, s, { kind: 'selfInspection', op: 'stop', id: 1 });
+  const area = inspectionAreas(s).find(x => x.area !== INSPECTION_COMMON)!.area;
+  apply(db, s, { kind: 'selfInspection', op: 'start', areas: [area] });
+  s.plan = { ...s.plan, areas: s.plan.areas.filter(a => a.code !== area) };
+  apply(db, s, { kind: 'selfInspection', op: 'visit', id: 2, area });
+  expect(s.story.inspections![1]).toMatchObject({ end: { at: s.t }, stops: [{ area, check: { unreachable: true, at: s.t } }] });
 }, 60_000);

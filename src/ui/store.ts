@@ -7,6 +7,7 @@ import type { SaveRow } from '../app/saves';
 import { useSyncExternalStore } from 'react';
 import { type BuildHud, type BuildPick, NO_BUILD } from '../app/buildpick';
 import type { EquipOp } from '../engine/equip';
+import type { SelfInspectionCommand } from '../engine/inspection';
 import type { Layer } from '../app/floor';
 import type { Go, Pause } from '../app/pauses';
 import type { Cue, Layer as SoundLayer } from '../app/sound';
@@ -102,6 +103,7 @@ export interface Hud {
   /** выбранная вещь и её карточка (3б) */
   selected?: Thing;
   card?: CardView;
+  cardFocus?: { section: 'capa' };
   /** планёрка (3в): открыта ли, на какие сутки, вид */
   morning: { open: boolean; day?: number; view?: MorningView };
   /** эта игра (обёртка): мгновение завода и время окна (`performance.now`, мс) в начале — для итога игры на планёрке */
@@ -373,7 +375,7 @@ export interface Actions {
   /** камера — к паллете, паллета — выбрана */
   showUnit(n: number): void;
   /** камера — к вещи (паллета, машина, оборудование, фура во дворе), вещь — выбрана */
-  show(t: Thing): void;
+  show(t: Thing, focus?: 'capa'): void;
   /** планёрка: открыть последнюю; закрыть — и включить скорость, что была до паузы планёрки */
   openMorning(): void;
   closeMorning(resume: boolean): void;
@@ -580,6 +582,7 @@ export interface Actions {
   /** экран «Кампания» (Б9): начать сценарий; окно целей сценария — открыть или закрыть */
   pickScenario(id: string): void;
   toggleGoals(): void;
+  selfInspection(cmd: SelfInspectionCommand): void;
   /** меню «Игра»: сохранить, загрузить, удалить (docs/specs/2026-10-vertical-slice.md, «Сохранения») */
   toggleMenu(): void;
   /** переход кампании (Б9, шаг 4): завод — в следующий сценарий, межсезонье — до его старта */

@@ -234,7 +234,7 @@ function CapaBlock({ c, start, hud, actions }: { c: DevCard; start: Ymd; hud: Hu
   const why = (r: string) => T.notices.why[r] ?? r;
   return (
     <>
-      <div className="csec">{T.dev.capa}</div>
+      <div className="csec" id="card-capa" tabIndex={-1}>{T.dev.capa}</div>
       {c.capas.length === 0 ? <div className="muted">{T.dev.capaNone}</div> : null}
       <ul className="why" data-test="dev-capas">
         {c.capas.map(x => {

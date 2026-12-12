@@ -10,7 +10,8 @@ import type { ContentDb, Scenario } from '../content/types';
 import { DAY, momentOf } from '../engine/core/calendar';
 import { stableJson } from '../engine/core/hash';
 import { MORNING } from '../engine/engine';
-import { planOf } from '../engine/plant';
+import { pointAlong } from '../engine/nav';
+import { planOf, straight } from '../engine/plant';
 import type { Command, DeptMode, Head, Notice } from '../engine/types';
 import type { RunSum } from '../engine/plan/run';
 import { dayText, durText, hText, type Lang, money, named, qtyText, setLang, T, whenText } from '../i18n';
@@ -634,6 +635,11 @@ export class Game {
    * строк среза её нет.
    */
   private notice(n: Notice, stop: boolean, cue?: Cue) {
+    if (n.kind === 'inspectionWalk') {
+      const length = n.path.reduce((sum, point, i) => sum + (i > 0 ? straight(n.path[i - 1], point) : 0), 0);
+      this.inspectionWalk = { path: n.path, length, start: performance.now(), ms: Math.min(1600, n.seconds * 1000 / RATE[1]) };
+      return;
+    }
     const text =
       n.kind === 'morning' ? T.notices.morning(n.day)
       : n.kind === 'ordered' ? T.notices.ordered
@@ -884,6 +890,22 @@ export class Game {
    * время промотки; снимки — после неё. В игре — всегда да.
    */
   drawFF = true;
+  private inspectionWalk?: Pick<Extract<Notice, { kind: 'inspectionWalk' }>, 'path'> & { length: number; start: number; ms: number };
+
+  private followInspection(ts: number) {
+    const walk = this.inspectionWalk;
+    if (!walk) return;
+    if (!this.store.get().goals.open) {
+      this.inspectionWalk = undefined;
+      return;
+    }
+    const cam = this.stage.cam;
+    const fraction = cam.less ? 1 : Math.max(0, Math.min(1, (ts - walk.start) / walk.ms));
+    const at = pointAlong(walk.path, walk.length * fraction);
+    cam.target.set(at.x / 100, 0, at.z / 100);
+    cam.half = Math.min(cam.half, 10);
+    if (fraction === 1) this.inspectionWalk = undefined;
+  }
 
   private loop = (ts: number) => {
     requestAnimationFrame(this.loop);
@@ -914,6 +936,7 @@ export class Game {
     // автопаузы игрока — с каждым кадром: поток встанет ровно на событии (Б2а)
     if (!this.manual) this.client.frame(game, this.ff ? 14 : 8, this.stops());
     this.onFrame?.(ts);
+    this.followInspection(ts);
     this.edgePan(dt);
     // стройка: клетка под курсором — и когда камера едет, а мышь стоит; подписи помещений — над ними
     if (this.builder.on && this.mouse.inside && !this.keyCursor) {
@@ -1450,8 +1473,10 @@ export class Game {
     toggleGoals: () => {
       const g = this.store.get().goals;
       this.store.set({ goals: { ...g, open: !g.open } });
+      if (this.scenario.inspection) this.sendViews();
       this.seenLetters();
     },
+    selfInspection: cmd => this.client.command(cmd),
     toggleLetters: () => {
       const l = this.store.get().letters;
       this.store.set({ letters: { ...l, open: !l.open } });
@@ -1542,7 +1567,7 @@ export class Game {
     select: t => {
       if (same(t, this.selected)) return;
       this.selected = t;
-      this.store.set({ selected: t, card: undefined });
+      this.store.set({ selected: t, card: undefined, cardFocus: undefined });
       this.sendViews();
       this.seenLetters();
     },
@@ -1799,7 +1824,8 @@ export class Game {
       this.sendViews();
     },
     showUnit: n => this.actions.show({ kind: 'unit', n }),
-    show: t => {
+    show: (t, focus) => {
+      this.inspectionWalk = undefined;
       const r = t.kind === 'room' ? this.layout.rooms[t.i] : undefined;
       const b =
         t.kind === 'unit'
@@ -1828,6 +1854,7 @@ export class Game {
         cam.update(0);
       }
       this.actions.select(t);
+      if (t.kind === 'dev' && focus) this.store.set({ cardFocus: { section: focus } });
     },
   };
 
@@ -1926,8 +1953,10 @@ export class Game {
     const h = this.store.get();
     const st = h.stock;
     const list: ViewQuery[] = [{ id: 'top', view: 'top' }];
-    // цели сценария (Б9) — всегда, если они у сценария есть: полоса целей вверху
-    if (this.scenario.goals.length > 0 || this.scenario.firstDelivery || this.scenario.inspection) list.push({ id: 'goals', view: 'goals' });
+    // Цели нужны для верхней полосы, журнал самоинспекции — только для открытого окна подготовки.
+    if (this.scenario.goals.length > 0 || this.scenario.firstDelivery || this.scenario.inspection) {
+      list.push({ id: 'goals', view: 'goals', ...(this.scenario.inspection && h.goals.open ? { inspectionJournal: true } : {}) });
+    }
     // письма сценария (Б9) — всегда, если они у сценария есть: значок писем вверху
     if (lettersOf(this.db, this.scenario.id).length > 0) list.push({ id: 'letters', view: 'letters' });
     // хроника завода (Б10) — пока панель открыта: глава её масштаба

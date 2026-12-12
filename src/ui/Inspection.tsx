@@ -1,30 +1,136 @@
+import { useState } from 'react';
 import { momentOf } from '../engine/core/calendar';
-import { dateText, named, T } from '../i18n';
+import { clock, dateText, named, T } from '../i18n';
 import type { GoalsView } from '../sim/goals';
-import type { Thing } from '../sim/views';
+import type { ObservationView } from '../sim/inspection';
 import { assetClass, workName } from './assets';
 import { db } from './db';
 import type { Actions, Hud } from './store';
 
-export function Inspection({ view, start, actions }: { view: NonNullable<GoalsView['inspection']>; start: Hud['start']; actions: Actions }) {
+type View = NonNullable<GoalsView['inspection']>;
+type Walk = NonNullable<View['walk']>;
+type Start = Hud['start'];
+
+function Finding({ row, start, actions }: { row: ObservationView; start: Start; actions: Actions }) {
   const w = T.inspection;
-  const date = (t: number) => dateText(momentOf(start, t));
-  const groups = [
-    { key: 'training', label: w.training, rows: view.training.map(r => ({ text: w.person(named(db?.roles[r.role]?.name, r.role), r.tab, r.docs.join(', ')), thing: r.thing })) },
-    { key: 'assets', label: w.assets, rows: view.assets.map(r => ({ text: `${T.assets.named(assetClass(r), T.assets.inv(r.inv))} · ${r.missing.map(work => workName(r, work)).join(', ')}`, thing: r.thing })) },
-    { key: 'deviations', label: w.deviations, rows: view.deviations.map(r => ({ text: w.deviation(r.id, date(r.due)), thing: r.thing })) },
-    { key: 'layout', label: w.layout, rows: view.layout.map(r => ({ text: T.build.site[r.code], thing: r.thing })) },
-  ];
-  const item = (text: string, thing?: Thing) => thing ? <button type="button" className="link" onClick={() => actions.show(thing)}>{text}</button> : text;
+  const text = row.kind === 'training'
+    ? w.person(named(db?.roles[row.role]?.name, row.role), row.tab, row.docs.join(', '))
+    : row.kind === 'assets'
+    ? [T.assets.named(assetClass(row), T.assets.inv(row.inv)), row.missing.map(work => workName(row, work)).join(', ')].join(' · ')
+    : row.kind === 'deviations'
+    ? w.deviation(row.id, dateText(momentOf(start, row.due)))
+    : [T.build.site[row.code], row.ref].join(' · ');
+  const thing = row.thing;
+  return (
+    <li data-test="inspection-finding" data-source={'id' in row ? row.id : row.ref} data-kind={row.kind}>
+      {thing ? (
+        <button type="button" className="link" title={row.kind === 'deviations' ? w.capa : undefined} onClick={() => actions.show(thing, row.kind === 'deviations' ? 'capa' : undefined)}>{text}</button>
+      ) : text}
+    </li>
+  );
+}
+
+function Findings({ rows, start, actions }: { rows: ObservationView[]; start: Start; actions: Actions }) {
+  return (
+    <ul>
+      {rows.map((row, i) => <Finding key={i} row={row} start={start} actions={actions} />)}
+    </ul>
+  );
+}
+
+const areaName = (a: Walk['areas'][number]) => a.name ? named(a.name, a.area) : T.inspection.common;
+
+function Stops({ entry, start, actions }: { entry: Walk['journal'][number]; start: Start; actions: Actions }) {
+  const w = T.inspection;
+  return (
+    <ol>
+      {entry.stops.map(stop => {
+        const check = stop.check;
+        const at = check ? momentOf(start, check.at) : undefined;
+        return (
+          <li key={stop.area} data-test="inspection-stop" data-area={stop.area} data-checked={!!check}>
+            <b>{areaName(stop)}</b>
+            {at ? <span className="muted"> · {at.day !== momentOf(start, entry.started).day ? `${dateText(at)} · ` : ''}{clock(at.sec)}</span> : null}
+            <div className="small">
+              {check && 'observations' in check && check.observations.length > 0
+                ? <Findings rows={check.observations} start={start} actions={actions} />
+                : check ? 'unreachable' in check ? w.unreachable : w.checked : w.waiting}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function SelfInspection({ walk, start, actions }: { walk: Walk; start: Start; actions: Actions }) {
+  const w = T.inspection;
+  const [pick, setPick] = useState<string[]>([]);
+  const last = walk.journal.at(-1);
+  const active = last && !last.end ? last : undefined;
+  const next = active?.stops.find(stop => !stop.check);
+  const history = walk.journal.filter(entry => entry.end).reverse();
+  const selected = walk.areas.filter(a => pick.includes(a.area)).map(a => a.area);
+  return (
+    <section className="pbody" aria-labelledby="inspection-walk-title" data-test="inspection-walk">
+      <b id="inspection-walk-title">{w.walk}</b>
+      {!walk.allowed ? <p className="muted">{w.readOnly}</p> : null}
+      {active ? (
+        <div data-test="inspection-active" data-walk={active.id}>
+          <Stops entry={active} start={start} actions={actions} />
+          {walk.allowed && next ? (
+            <div className="row">
+              <button type="button" className="take" data-test="inspection-visit" data-area={next.area} onClick={() => actions.selfInspection({ kind: 'selfInspection', op: 'visit', id: active.id, area: next.area })}>
+                {next.name ? w.visit(areaName(next)) : w.visitCommon}
+              </button>
+              <button type="button" data-test="inspection-interrupt" onClick={() => actions.selfInspection({ kind: 'selfInspection', op: 'stop', id: active.id })}>{w.stop}</button>
+            </div>
+          ) : null}
+        </div>
+      ) : walk.allowed ? (
+        <fieldset className="inspection-areas">
+          <legend>{w.areas}</legend>
+          {walk.areas.map(a => (
+            <label key={a.area}>
+              <input type="checkbox" data-test="inspection-area" data-area={a.area} checked={pick.includes(a.area)}
+                onChange={e => setPick(e.target.checked ? [...pick, a.area] : pick.filter(id => id !== a.area))} />
+              {areaName(a)}
+            </label>
+          ))}
+          <button type="button" className="take" data-test="inspection-begin" disabled={selected.length === 0} onClick={() => actions.selfInspection({ kind: 'selfInspection', op: 'start', areas: selected })}>{w.begin}</button>
+        </fieldset>
+      ) : null}
+      <section aria-labelledby="inspection-log-title" data-test="inspection-log">
+        <b id="inspection-log-title">{w.journal}</b>
+        {!history.length && !active ? <p className="muted">{w.emptyJournal}</p> : null}
+        {history.map(entry => {
+          const started = momentOf(start, entry.started);
+          const status = entry.end?.interrupted ? w.interrupted : w.complete;
+          return (
+            <details key={entry.id} data-test="inspection-log-entry" data-walk={entry.id} data-interrupted={!!entry.end?.interrupted}>
+              <summary>{dateText(started)} · {clock(started.sec)} · {status}</summary>
+              <Stops entry={entry} start={start} actions={actions} />
+            </details>
+          );
+        })}
+      </section>
+    </section>
+  );
+}
+
+export function Inspection({ view, start, actions }: { view: View; start: Start; actions: Actions }) {
+  const w = T.inspection;
+  const keys = ['training', 'assets', 'deviations', 'layout'] as const;
   return (
     <section className="pbody" data-test="inspection">
-      <p data-test="inspection-date">{w.date(date(view.at))}</p>
-      {groups.map(({ key, label, rows }) => rows.length > 0 ? (
-        <details key={key} data-test="inspection-check" data-check={key} data-count={rows.length}>
-          <summary>{label} · {rows.length}</summary>
-          <ul>{rows.map(({ text, thing }, i) => <li key={i}>{item(text, thing)}</li>)}</ul>
+      <p data-test="inspection-date">{w.date(dateText(momentOf(start, view.at)))}</p>
+      {keys.map(key => view[key].length > 0 ? (
+        <details key={key} data-test="inspection-check" data-check={key} data-count={view[key].length}>
+          <summary>{w[key]} · {view[key].length}</summary>
+          <Findings rows={view[key]} start={start} actions={actions} />
         </details>
-      ) : <p key={key} className="muted" data-test="inspection-check" data-check={key} data-count="0">{label} · 0</p>)}
+      ) : <p key={key} className="muted" data-test="inspection-check" data-check={key} data-count="0">{w[key]} · 0</p>)}
+      {view.walk ? <SelfInspection walk={view.walk} start={start} actions={actions} /> : null}
     </section>
   );
 }

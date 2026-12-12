@@ -34,7 +34,7 @@ import type { JournalView } from '../sim/journal';
 import type { PoView } from '../sim/po';
 import type { PoliciesView } from '../sim/policies';
 import type { KpiView } from '../sim/kpi';
-import type { ChartView, LabView } from '../sim/lab';
+import type { ChartView, LabView, RushResult } from '../sim/lab';
 import type { BatchLabel, GanttView, GhostView } from '../sim/plan';
 import type { NowRow, NowView } from '../sim/now';
 import type { RefView } from '../sim/ref';
@@ -119,7 +119,7 @@ export interface Hud {
   /** касса верхней полосы */
   top?: TopView;
   /** панель лаборатории (3г): открыта ли, вкладка; очередь и контрольная карта средней массы */
-  lab: { target?: Extract<LetterGo, { panel: 'lab' }>['target']; loadId?: number; open: boolean; tab: 'queue' | 'chart'; view?: LabView; chart?: ChartView; of?: { test: Id; product?: Id } };
+  lab: { rush?: RushResult; target?: Extract<LetterGo, { panel: 'lab' }>['target']; loadId?: number; open: boolean; tab: 'queue' | 'chart'; view?: LabView; chart?: ChartView; of?: { test: Id; product?: Id } };
   /** «Сейчас» (Б1б): открыта ли панель; вид — и при закрытой, пока открыта карточка или игрок смотрит работу */
   now: { open: boolean; view?: NowView };
   /**

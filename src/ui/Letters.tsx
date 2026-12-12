@@ -74,7 +74,9 @@ export function Letters({ hud, actions }: { hud: Hud; actions: Actions }) {
   const others = v.rows.filter(r => r !== at);
   const list = others.filter(r => filter === 'pending' ? !r.end : filter === 'unread' ? r.read === undefined : true);
   const waiting = at?.facts.eta !== undefined && !at.facts.here && !at.end;
-  const covered = active && go && ('thing' in go || 'dossier' in go || go.panel === 'portfolio' || go.panel === 'morning');
+  // Оставляем письмо смонтированным, чтобы Esc вернул раскрытую запись и её прокрутку.
+  const atSample = hud.lab.open && hud.selected?.kind === 'unit' && hud.cardFocus?.section === 'title';
+  const covered = atSample || active && go && ('thing' in go || 'dossier' in go || go.panel === 'portfolio' || go.panel === 'morning');
   return (
     <div className="letters panel" role="dialog" aria-labelledby="letters-title" data-test="letters" ref={panel} hidden={covered}>
       <div className="phead">

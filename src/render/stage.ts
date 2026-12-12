@@ -480,7 +480,7 @@ export class Stage {
       this.lamps.setHour(hour, this.floors.map(m => m.material as THREE.MeshStandardMaterial));
     }
     this.lamps.update(u, cam.half);
-    this.loads.setDetail(this.quality === 'low', cam.half);
+    this.loads.setDetail(this.quality === 'low', cam.half, cam.camera);
     // двери — перед людьми и техникой, ворота рамп — по фурам
     const near = this.near;
     this.doors.update(dt, (x, z, r) => near.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r), this.docked, u);

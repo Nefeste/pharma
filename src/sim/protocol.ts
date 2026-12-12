@@ -4,6 +4,7 @@
 // structured clone; массив среза передаётся без копии.
 // Сохранение ходит строкой: состояние с истинными свойствами партий окно не разбирает (§9) — его пишет и читает поток
 // расчёта, со своими миграциями (src/engine/save.ts).
+import type { RushResult } from './lab';
 import type { Ymd } from '../engine/core/calendar';
 import type { Id, Plant } from '../content/types';
 import { DAY } from '../engine/core/calendar';
@@ -51,7 +52,7 @@ export type FromSim =
    * `stopped` — `tick` встал на извещении автопаузы: часы завода — на его событии, отставания нет; `fresh` — первый срез
    * нового завода (после `start` и `load`): в нём все паллеты, прежние окно забывает
    */
-  | { kind: 'slice'; buf: Int32Array; notices: Notice[]; lag: number; views?: ViewOut[]; tick?: true; stopped?: true; fresh?: true; world?: World }
+  | { kind: 'slice'; buf: Int32Array; notices: Notice[]; lag: number; views?: ViewOut[]; rush?: RushResult; tick?: true; stopped?: true; fresh?: true; world?: World }
   /** ответ на `save`: снимок состояния строкой */
   | { kind: 'saved'; json: string }
   | { kind: 'error'; message: string };

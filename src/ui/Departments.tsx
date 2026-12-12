@@ -36,12 +36,13 @@ export function Departments({ s, actions: a }: { s: Hud; actions: Actions }) {
         if ((id === 'letters' && !letters) || (id === 'goals' && !g?.goals.length && !inspection)) return null;
         const count = id === 'letters' ? letters?.unread : id === 'inv' ? s.top?.inv :
           id === 'goals' && !inspection ? T.campaign.count(goals.filter(x => x.met).length, goals.length) : undefined;
-        const label = count ? name + ' · ' + count : name;
+        const queue = id === 'lab' && s.top ? T.lab.queue + ' · ' + s.top.queue : undefined;
+        const label = queue ? name + ' · ' + queue : count ? name + ' · ' + count : name;
         return (
           <button key={id} type="button" data-test={id === 'stock' ? id : id + '-open'} data-id={id}
             aria-label={label} aria-pressed={s[id].open} title={label + ' · ' + hint}
             className={s[id].open ? 'on' : seat && seats.includes(seat) ? 'primary-post' : ''} onClick={click}>
-            <SymbolIcon name={id} /><span className="dept-name">{name}</span>
+            <SymbolIcon name={id} /><span className="dept-name">{name}{queue && <span className="dept-queue" data-test="lab-count">{queue}</span>}</span>
             {count ? <span className="dept-count">{count}</span> : null}
             {narrow && <span aria-hidden="true" className="dept-tip">{label}</span>}
           </button>

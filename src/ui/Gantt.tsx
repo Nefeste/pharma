@@ -325,23 +325,23 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
       <div className="phead">
         <SymbolIcon name="gantt" /><b id="gantt-title">{T.gantt.title}</b>
         <span className="filters" data-test="gantt-tabs">
-          <button type="button" className={g.tab ? '' : 'on'} onClick={() => actions.ganttTab()} data-test="gantt-tab-plan">
+          <button type="button" className={g.tab ? '' : 'on'} onClick={() => actions.ganttTab()} aria-pressed={!g.tab} data-test="gantt-tab-plan">
             {T.jobs.bars}
           </button>
-          <button type="button" className={g.tab === 'jobs' ? 'on' : ''} onClick={() => actions.ganttTab('jobs')} data-test="gantt-tab-jobs">
+          <button type="button" className={g.tab === 'jobs' ? 'on' : ''} onClick={() => actions.ganttTab('jobs')} aria-pressed={g.tab === 'jobs'} data-test="gantt-tab-jobs">
             {T.jobs.tab}
           </button>
-          <button type="button" className={g.tab === 'launch' ? 'on' : ''} onClick={() => actions.ganttTab('launch')} data-test="gantt-tab-launch">
+          <button type="button" className={g.tab === 'launch' ? 'on' : ''} onClick={() => actions.ganttTab('launch')} aria-pressed={g.tab === 'launch'} data-test="gantt-tab-launch">
             {T.launch.tab}
           </button>
           {fcOn ? (
-            <button type="button" className={g.tab === 'forecast' ? 'on' : ''} onClick={() => actions.ganttTab('forecast')} data-test="gantt-tab-forecast">
+            <button type="button" className={g.tab === 'forecast' ? 'on' : ''} onClick={() => actions.ganttTab('forecast')} aria-pressed={g.tab === 'forecast'} data-test="gantt-tab-forecast">
               {T.fc.tab}
             </button>
           ) : null}
           {/* потребность в материалах (Б6д): план производства — из прогона S&OP на прогнозе, у сценария без прогноза её нет */}
           {fcOn ? (
-            <button type="button" className={g.tab === 'mrp' ? 'on' : ''} onClick={() => actions.ganttTab('mrp')} data-test="gantt-tab-mrp">
+            <button type="button" className={g.tab === 'mrp' ? 'on' : ''} onClick={() => actions.ganttTab('mrp')} aria-pressed={g.tab === 'mrp'} data-test="gantt-tab-mrp">
               {T.mrp.tab}
             </button>
           ) : null}
@@ -353,7 +353,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
       <div className="gperiod">
         <span className="muted">{g.tab === 'jobs' ? T.jobs.question : g.tab === 'launch' ? T.launch.question : g.tab === 'forecast' ? T.fc.question : g.tab === 'mrp' ? T.mrp.question : T.gantt.question}</span>
         <span className="grow" />
-        {g.tab !== 'forecast' && g.tab !== 'mrp' && (
+        {!g.tab && (
         <span className="filters">
           <b data-test="gantt-period">{dayText(day(v.from))}{day(v.from) !== day(v.to - 1) && ` — ${dayText(day(v.to - 1))}`}</b>
           {DAYS.map(d => (

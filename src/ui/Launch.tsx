@@ -4,7 +4,7 @@
 // выбирают щелчком: под сеткой — что в ней, у задания — «Досье» и «Полосы», у пунктира — «Поставить сейчас»: строка
 // черновика расписания на её позицию и день, как срочное задание. Под позициями — визиты подрядчика к оборудованию
 // стадий и машинам линии; нерабочие дни — серые. Вид собран в потоке расчёта (src/sim/launch.ts) — истины в нём нет.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Id } from '../content/types';
 import { civilFromDays, weekday } from '../engine/core/calendar';
 import { dayText, named, T, whenText } from '../i18n';
@@ -26,6 +26,7 @@ const short = (labels: Record<string, BatchLabel>, j: LaunchJob) => labels[j.bat
 
 export function Launch({ hud, actions, v, labels, assets, mine, title, edge }: { hud: Hud; actions: Actions; v: LaunchView; labels: Record<string, BatchLabel>; assets: Record<string, AssetInfo>; mine: boolean; title?: string; edge?: number }) {
   const [sel, setSel] = useState<{ sku?: Id; day: number } | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
   const start = hud.start;
   const days = Array.from({ length: v.days }, (_, i) => v.from + i);
   const off = new Set(v.off);
@@ -46,10 +47,27 @@ export function Launch({ hud, actions, v, labels, assets, mine, title, edge }: {
 
   return (
     <div className="launch" data-test="launch">
+      <div className="launch-nav">
+        <b>{dayText(v.from)} — {dayText(v.from + v.days - 1)}</b>
+        <label>{T.launch.chooseDay}
+          <select data-test="launch-day" value={sel?.day ?? ''} onChange={e => {
+            const day = Number(e.target.value);
+            setSel({ sku: sel?.sku ?? v.skus[0]?.sku, day });
+            grid.current?.querySelector<HTMLElement>(`thead [data-day="${day}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
+          }}>
+            <option value="" disabled>—</option>
+            {days.map(d => <option key={d} value={d}>{head(d).join(' ')}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={() => {
+          setSel(null);
+          if (grid.current) grid.current.scrollLeft = 0;
+        }} data-test="launch-start">{T.launch.beginning}</button>
+      </div>
       <div className="muted" data-test="launch-legend">
         {v.manual ? T.launch.manual : T.launch.legend}
       </div>
-      <div className="launch-scroll">
+      <div className="launch-scroll" ref={grid}>
         <table className="grid launch-grid" data-test="launch-grid">
           <thead>
             <tr>
@@ -57,7 +75,7 @@ export function Launch({ hud, actions, v, labels, assets, mine, title, edge }: {
               {days.map(d => {
                 const [wd, dm] = head(d);
                 return (
-                  <th key={d} className={`${off.has(d) ? 'off' : ''}${fz(d)}`.trim() || undefined} data-day={d} title={edge === d ? T.price.edge(dayText(d)) : undefined} data-frozen={edge !== undefined && d < edge ? '1' : undefined}>
+                  <th key={d} data-picked={sel?.day === d} className={`${off.has(d) ? 'off' : ''}${fz(d)}`.trim() || undefined} data-day={d} title={edge === d ? T.price.edge(dayText(d)) : undefined} data-frozen={edge !== undefined && d < edge ? '1' : undefined}>
                     {wd}
                     <br />
                     {dm}
@@ -69,7 +87,7 @@ export function Launch({ hud, actions, v, labels, assets, mine, title, edge }: {
           <tbody>
             {v.skus.map(row => (
               <tr key={row.sku} data-test="launch-row" data-sku={row.sku}>
-                <th title={skuName(row.sku)}>{skuName(row.sku)}</th>
+                <th data-picked={sel?.sku === row.sku} title={skuName(row.sku)}>{skuName(row.sku)}</th>
                 {days.map(d => {
                   const jobs = cellJobs(row.sku, d);
                   const rule = cellRule(row.sku, d);
@@ -80,6 +98,7 @@ export function Launch({ hud, actions, v, labels, assets, mine, title, edge }: {
                         <button
                           type="button"
                           key={j.batch}
+                          aria-label={[dayText(d), skuName(row.sku), label(labels, j)].join(' · ')}
                           className={`lchip${j.drop ? ' drop' : ''}${j.moved || j.fresh ? ' moved' : ''}`}
                           onClick={() => setSel({ sku: row.sku, day: d })}
                           title={[label(labels, j), goal(j), j.due !== undefined ? T.launch.due(whenText(start, j.due)) : '', draft(j)].filter(Boolean).join(' · ')}
@@ -123,6 +142,7 @@ export function Launch({ hud, actions, v, labels, assets, mine, title, edge }: {
           <span className="muted">{T.launch.pick}</span>
         ) : sel.sku === undefined ? (
           <ul className="mlist">
+            <li className="muted">{T.launch.visits} · {dayText(sel.day)}</li>
             {visits.map(x => (
               <li key={x.asset} data-test="launch-pick-visit">
                 {visitName(x.asset)}: {assets[x.asset] ? workName(assets[x.asset], x.work) : x.work} — {whenText(start, x.at)} · {x.booked ? T.launch.booked : T.launch.byRule}

@@ -67,6 +67,11 @@ export class Loads {
   private detail: Detail = 1;
   private compact = false;
   private low = false;
+  private readonly clip = new THREE.Matrix4();
+  private readonly view = new THREE.Frustum();
+  private readonly bounds = new THREE.Sphere();
+  private readonly folded: Uint8Array;
+  private cropped = false;
   private position = new THREE.Vector3();
   private size = new THREE.Vector3();
   private readonly full = { cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 20), sack: new THREE.SphereGeometry(0.5, 14, 8) };
@@ -77,6 +82,7 @@ export class Loads {
   private color = new THREE.Color();
 
   constructor(readonly capacity: number) {
+    this.folded = new Uint8Array(capacity);
     const box = new THREE.BoxGeometry(1, 1, 1);
     const wood = new THREE.MeshStandardMaterial({ color: 0xb48a5a, roughness: 0.9 });
     const plast = new THREE.MeshStandardMaterial({ color: 0x3f6f8f, roughness: 0.6 });
@@ -110,7 +116,7 @@ export class Loads {
   }
 
   /** На общем плане экранный зазор между ящиками меньше пикселя. Порог с гистерезисом — как у камеры. */
-  setDetail(low: boolean, half: number) {
+  setDetail(low: boolean, half: number, camera?: THREE.Camera) {
     this.detail = camDetail(half, this.detail);
     if (low !== this.low) {
       this.low = low;
@@ -119,14 +125,42 @@ export class Loads {
       this.items.bags.geometry = sack;
     }
     const compact = low && this.detail === 3;
-    if (compact === this.compact) return;
+    const cropped = low && !compact && !!camera;
+    let changed = compact !== this.compact || cropped !== this.cropped;
     this.compact = compact;
-    this.set(this.list);
+    this.cropped = cropped;
+    if (cropped && camera) {
+      this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      if (!changed && this.clip.equals(this.m)) return;
+      this.clip.copy(this.m);
+      this.view.setFromProjectionMatrix(this.clip);
+      // Перекладываем экземпляры только при пересечении границы, без чтения данных с видеокарты.
+      for (let i = 0; !changed && i < Math.min(this.list.length, this.capacity); i++) {
+        changed = this.fold(this.list[i], !!this.folded[i]) !== !!this.folded[i];
+      }
+    }
+    if (changed) this.place(this.list);
+  }
+
+  /** За кадром оставляем объём для теней. Сфера описывает и повёрнутую паллету с верхним слоем.
+   * Восстанавливаем ящики заранее, при выходе держим их ещё на метр, чтобы не дёргать буфер на краю. */
+  private fold(p: PalletView, wasFolded: boolean): boolean {
+    if (p.load !== 'cases' || p.fill < PATTERN.cases.per) return false;
+    if (!this.cropped) return this.compact;
+    const h = palletHeight(p.load, p.fill) / 2;
+    this.bounds.center.set(p.x, p.y + h, p.z);
+    this.bounds.radius = Math.sqrt(0.6 ** 2 + 0.4 ** 2 + h ** 2) + (wasFolded ? 0.5 : 1.5);
+    return !this.view.intersectsSphere(this.bounds);
   }
 
   /** Поставить паллеты: основание, тару по схеме, ярлык. */
   set(list: readonly PalletView[]) {
     this.list = list;
+    this.folded.fill(0, 0, list.length);
+    this.place(list);
+  }
+
+  private place(list: readonly PalletView[]) {
     const { position, size } = this;
     const n = Math.min(list.length, this.capacity);
     let woods = 0;
@@ -147,7 +181,8 @@ export class Loads {
       const cos = Math.cos(yaw);
       const sin = Math.sin(yaw);
       // Только полные слои. Верхний неполный ряд сохраняет положение каждого ящика.
-      const layers = this.compact && p.load === 'cases' ? Math.floor(total / pat.per) : 0;
+      this.folded[i] = Number(this.fold(p, !!this.folded[i]));
+      const layers = this.folded[i] ? Math.floor(total / pat.per) : 0;
       if (layers) {
         size.set(PALLET[0] - sx * 0.03, sy * (layers - 0.02), PALLET[2] - sz * 0.03);
         this.m.compose(position.set(p.x, p.y + PALLET[1] + layers * sy / 2, p.z), this.q, size);

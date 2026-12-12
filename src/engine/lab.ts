@@ -41,7 +41,7 @@ export const LAB_PRIO = { fromSampling: 35, sample: 28, handover: 28, toSampling
 export const RUSH = 10;
 
 /** Партия задачи лаборатории: своя у отбора, перевозок, передачи и решения; у подготовки и проверки — партия пробы. */
-function lotOfTask(s: PlantState, t: { lot?: string; test?: string }): string | undefined {
+export function lotOfTask(s: PlantState, t: { lot?: string; test?: string }): string | undefined {
   if (t.lot) return t.lot;
   const q = t.test ? s.tests[t.test] : undefined;
   return q ? s.samples[q.sample]?.lot : undefined;

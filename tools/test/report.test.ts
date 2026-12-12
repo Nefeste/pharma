@@ -3,6 +3,7 @@
 // нехватка как у заданий, сломанное, лаборатория, заказы под угрозой без записи в состояние; касса — счета по сроку с
 // остатком после каждого, проводки за сутки, низшая точка; виды не читают истины.
 import { describe, expect, test } from 'bun:test';
+import { labView } from '../../src/sim/lab';
 import { db } from '../../src/content';
 import { DAY, HOUR, momentOf } from '../../src/engine/core/calendar';
 import { fingerprint } from '../../src/engine/core/hash';
@@ -193,7 +194,7 @@ describe('касса', () => {
     const day = s.cash.ledger.filter(e => e.t > s.t - DAY && e.t <= s.t);
     expect(v.entries.map(e => e.sum)).toEqual(day.map(e => e.sum));
     expect(v.day).toBe(day.reduce((n, e) => n + e.sum, 0));
-    expect(topView(db, s)).toEqual({ view: 'top', balance: s.cash.balance, day: v.day, offered: db.scenarios[SC].seats, inv: Object.values(s.investigations).filter(i => i.status === 'open').length, modes: {}, memo: {} });
+    expect(topView(db, s)).toEqual({ view: 'top', balance: s.cash.balance, day: v.day, offered: db.scenarios[SC].seats, queue: labView(db, s).rows.filter(r => r.rank).length, inv: Object.values(s.investigations).filter(i => i.status === 'open').length, modes: {}, memo: {} });
     // «почему» есть у счетов поставщикам, покупателям, зарплаты, взносов, энергии, НДС
     for (const d of all) if (['supplier', 'sale', 'wages', 'contrib', 'energy', 'vat'].includes(d.item)) expect(d.why).toBeDefined();
   });

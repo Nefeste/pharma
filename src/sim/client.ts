@@ -7,6 +7,7 @@
 // Сторона потока отрисовки: Web Worker с движком, ход часов кадрами, последний срез. В пути — не больше одного `tick`:
 // пока ответ не пришёл, игровые секунды копятся, и поток не захлёбывается кадрами, если не успевает.
 import type { Command, Notice } from '../engine/types';
+import type { RushResult } from './lab';
 import type { FromSim, ToSim, World } from './protocol';
 import type { ViewOut, ViewQuery } from './views';
 
@@ -16,6 +17,7 @@ export interface Slice {
   lag: number;
   /** виды панелей, которые изменились (3б) */
   views?: ViewOut[];
+  rush?: RushResult;
   /** поток встал на извещении автопаузы (Б2а): часы завода — на его событии */
   stopped?: true;
   /** первый срез нового завода — после старта и загрузки: паллеты прежнего окно забывает */
@@ -78,7 +80,7 @@ export class SimClient {
       this.loading = undefined;
       done(undefined);
     }
-    this.onSlice({ buf: msg.buf, notices: msg.notices, lag: msg.lag, ...(msg.views ? { views: msg.views } : {}), ...(msg.stopped ? { stopped: true as const } : {}), ...(msg.fresh ? { fresh: true as const } : {}), ...(msg.world ? { world: msg.world } : {}) });
+    this.onSlice({ buf: msg.buf, ...(msg.rush ? { rush: msg.rush } : {}), notices: msg.notices, lag: msg.lag, ...(msg.views ? { views: msg.views } : {}), ...(msg.stopped ? { stopped: true as const } : {}), ...(msg.fresh ? { fresh: true as const } : {}), ...(msg.world ? { world: msg.world } : {}) });
   }
 
   /**

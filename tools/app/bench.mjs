@@ -69,6 +69,10 @@ const menu = await page.locator('#campaign, #seats').count();
 await browser.close();
 server.close();
 if (menu) throw new Error('При замере поверх завода открыто меню старта');
+if (res.settings.initialScenario !== 'scn.proto' || res.settings.scenarioChanged ||
+    res.runs.some(r => r.scenario !== res.settings.initialScenario || r.gameTimeStart > r.gameTime)) {
+  throw new Error('Во время замера сменилась исходная сцена завода');
+}
 const out = new URL('./out/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 const base = arg('out', `${out}bench-headless-${capped ? 'vsync' : 'uncapped'}`);

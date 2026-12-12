@@ -37,7 +37,7 @@ import { capaName, headText } from '../ui/capa';
 import { useDb } from '../ui/db';
 import { cancelsOf, commandsOf, draftKey, freshOf, ordersOf, prune, pruneDrop, pruneRoutes, routesOf, toggleDrop, upsert, upsertRoute } from '../ui/draft';
 import { draftCommands, draftKey as policyKey, sameValue } from '../ui/policy';
-import { type Actions, holds, type Hud, LIVE, LOAD_STEPS, NO_POLICY_RUN, NO_RUN, PLAN_RUN, POLICY_RUN, type Speed, type Store } from '../ui/store';
+import { type Actions, campaignDay, holds, type Hud, LIVE, LOAD_STEPS, NO_POLICY_RUN, NO_RUN, PLAN_RUN, POLICY_RUN, type Speed, type Store } from '../ui/store';
 import { type ArtMode, loadArt } from './art';
 import { Builder, type Cell, clsName, resultText, thingName, whyText } from './build';
 import { Labels } from './labels';
@@ -206,6 +206,25 @@ export class Game {
   private last = 0;
   private hudAt = 0;
   private notices: Hud['notices'] = [];
+  private noticeId = 0;
+
+  // Время события фиксируем сразу, слова обновляем только при смене словаря.
+  private pushNotice(format: () => string, stop = false, go?: Go, sound?: Cue) {
+    let lang = T;
+    let text = format();
+    this.notices.unshift({
+      id: ++this.noticeId, t: this.t,
+      get text() {
+        if (lang !== T) {
+          lang = T;
+          text = format();
+        }
+        return text;
+      },
+      ...(stop ? { stop: true as const } : {}), ...(go ? { go } : {}), ...(sound ? { sound } : {}),
+    });
+    if (this.notices.length > 30) this.notices.length = 30;
+  }
   /** сохранения: папка игры в Electron, хранилище страницы в браузере; записи — строго по очереди */
   disk: Disk = pageDisk();
   private saving: Promise<unknown> = Promise.resolve();
@@ -393,9 +412,10 @@ export class Game {
       this.backToRow = undefined;
       this.selected = undefined;
       this.notices.length = 0;
+      this.morningSeen = Number.NEGATIVE_INFINITY;
       const lab = this.store.get().lab;
       this.store.set({
-        pauseReason: undefined, selected: undefined, card: undefined, cardFocus: undefined,
+        morning: { open: false }, pauseReason: undefined, selected: undefined, card: undefined, cardFocus: undefined,
         lab: { ...lab, target: undefined, loadId: (lab.loadId ?? 0) + 1, view: undefined, chart: undefined },
       });
     }
@@ -600,7 +620,7 @@ export class Game {
     if (this.speed !== 0) this.resume = this.speed;
     this.speed = 0;
     this.ff = false;
-    this.notices.unshift({ t: this.t, text: T.pauses.none(Math.round(EVENT_CAP / DAY)) });
+    this.pushNotice(() => T.pauses.none(Math.round(EVENT_CAP / DAY)));
     this.hud();
   }
 
@@ -657,9 +677,9 @@ export class Game {
       this.inspectionWalk = { path: n.path, length, start: performance.now(), ms: Math.min(1600, n.seconds * 1000 / RATE[1]) };
       return;
     }
-    const text =
+    const format = () =>
       n.kind === 'inspectionUpdate' ? T.inspection.phase[n.phase]
-      : n.kind === 'morning' ? T.notices.morning(n.day)
+      : n.kind === 'morning' ? T.notices.morning(campaignDay(n.day, this.scenario.warm))
       : n.kind === 'ordered' ? T.notices.ordered
       // ускорение и отмена заказа поставщику (Б6д)
       : n.kind === 'poFast' ? T.notices.poFast(whenText(this.store.get().start, n.eta))
@@ -744,8 +764,7 @@ export class Game {
       : T.notices.refused;
     // щелчок ведёт на место: к машине, к фуре, в окно или на доску расследования
     const go = goOf(this.layout.plan.plant, n);
-    this.notices.unshift({ t: this.t, text, ...(stop ? { stop: true as const } : {}), ...(go ? { go } : {}), ...(cue ? { sound: cue } : {}) });
-    if (this.notices.length > 30) this.notices.length = 30;
+    this.pushNotice(format, stop, go, cue);
   }
 
   /** Письма, которых окно уже сказало «открыто» (Б9): команда `seen` — одна на письмо. */
@@ -848,12 +867,12 @@ export class Game {
       else await writeSlot(this.disk, kind === 'exit' ? 'exit' : await nextManual(this.disk), bytes, meta);
       await this.refreshSaves();
       // утреннее — молча: строка извещений — о заводе, а ячейка видна в меню «Игра»
-      if (kind === 'manual') this.notices.unshift({ t: this.t, text: T.saves.saved(whenText(this.store.get().start, this.t)) });
+      if (kind === 'manual') this.pushNotice(() => T.saves.saved(whenText(meta.start, meta.t)));
       this.hud();
       return meta;
     };
     const p = this.saving.then(run, run).catch(e => {
-      this.notices.unshift({ t: this.t, text: T.saves.failed(e instanceof Error ? e.message : String(e)) });
+      this.pushNotice(() => T.saves.failed(e instanceof Error ? e.message : String(e)));
       this.hud();
       return null;
     });
@@ -870,16 +889,16 @@ export class Game {
       const json = await readSlot(this.disk, slot);
       const error = await this.client.load(json);
       if (error) {
-        this.notices.unshift({ t: this.t, text: T.saves.problem(error) });
+        this.pushNotice(() => T.saves.problem(error));
       } else {
         this.speed = 0;
         this.ff = false;
         this.store.set({ campaign: { open: false }, seats: { open: false, pick: [] }, menu: { ...this.store.get().menu, open: false } });
         if (row?.meta?.view) this.applyView(row.meta.view);
-        this.notices.unshift({ t: this.t, text: T.saves.loaded(row?.meta ? whenText(row.meta.start, row.meta.t) : slot) });
+        this.pushNotice(() => T.saves.loaded(row?.meta ? whenText(row.meta.start, row.meta.t) : slot));
       }
     } catch (e) {
-      this.notices.unshift({ t: this.t, text: T.saves.problem(e instanceof Error ? e.message : String(e)) });
+      this.pushNotice(() => T.saves.problem(e instanceof Error ? e.message : String(e)));
     }
     this.store.set({ menu: { ...this.store.get().menu, busy: false } });
     this.hud();
@@ -898,7 +917,7 @@ export class Game {
       if (!b) return;
       saveBlob(name, b);
       this.shots++;
-      this.notices.unshift({ t: this.t, text: T.app.shot(name) });
+      this.pushNotice(() => T.app.shot(name));
       this.hud();
     }, 'image/png');
   }
@@ -1021,7 +1040,12 @@ export class Game {
       ff: this.ff,
       ffTo: this.ffTo,
       lag: Math.floor(this.lag / 60),
-      notices: [...this.notices],
+      // После отъезда фуры запись остаётся, открыть её карточку уже нельзя.
+      notices: this.notices.map(n => {
+        const t = n.go && 'thing' in n.go ? n.go.thing : undefined;
+        return t?.kind === 'truck' && !this.view.trucks.some(x => x.truck === t.n && x.customer === t.customer)
+          ? { ...n, go: undefined } : n;
+      }),
       fps: Math.round(1000 / (mean || 1)),
       cpuMs: draw.reduce((x, y) => x + y, 0) / Math.max(1, draw.length),
       gpuMs: gs.length ? gs.reduce((x, y) => x + y, 0) / gs.length : null,
@@ -1093,7 +1117,9 @@ export class Game {
       } else if (g.panel === 'portfolio') {
         if (!this.store.get().portfolio.open) this.actions.togglePortfolio();
       } else if (g.panel === 'letters') {
-        if (!this.store.get().letters.open) this.actions.toggleLetters();
+        const l = this.store.get().letters;
+        if (!l.open) this.store.set({ letters: { ...l, open: true } });
+        this.actions.readLetter(g.letter);
       } else if (g.panel === 'ref') {
         // справочник на вкладке извещения: «Места» (Б3в), «Контрагенты» (Б3г), «Люди» (Б4в)
         if (!this.store.get().ref.open) this.actions.toggleRef();
@@ -1133,7 +1159,11 @@ export class Game {
     setLang: (l: Lang) => {
       // язык на ходу (Б12, шаг 1): строки окна читаются при отрисовке; надписи сцены — таблички, зоны, столбики —
       // нарисованы словами, сцена собирается заново тем же планом
+      const reason = this.store.get().pauseReason;
+      const stopped = reason && this.notices.find(n => n.stop && n.text === reason);
+      const morning = reason === T.morning.button;
       setLang(l);
+      if (stopped || morning) this.store.set({ pauseReason: stopped ? stopped.text : T.morning.button });
       document.documentElement.lang = l;
       document.title = T.app.title;
       keepLang(windowKeep(), l);
@@ -1615,7 +1645,8 @@ export class Game {
       this.sendViews();
     },
     closeMorning: resume => {
-      this.store.set({ morning: { open: false } });
+      this.store.set({ morning: { open: false, day: this.store.get().morning.day } });
+      document.querySelector<HTMLButtonElement>('.departments [data-id=morning]')?.focus({ preventScroll: true });
       if (resume && this.speed === 0) this.actions.setSpeed(this.resume);
       this.sendViews();
     },
@@ -1636,6 +1667,7 @@ export class Game {
     toggleNow: () => {
       const n = this.store.get().now;
       this.store.set({ now: { ...n, open: !n.open }, ...this.rightClosed('now') });
+      if (n.open) document.querySelector<HTMLButtonElement>('.departments [data-id=now]')?.focus({ preventScroll: true });
       this.sendViews();
     },
     toggleJournal: () => {

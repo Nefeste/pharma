@@ -117,6 +117,12 @@ export async function runBench(g: Game, opts: BenchOpts) {
   const cams = ['overview', 'close'] as const;
   const runs: unknown[] = [];
   const startQuality = g.stage.quality;
+  // Итоговый сценарий один не выявляет уход в кампанию и возврат между двумя замерами.
+  const initialScenario = g.scenario.id;
+  let scenarioChanged = false;
+  const unsubscribe = store.subscribe(() => {
+    if (g.scenario.id !== initialScenario) scenarioChanged = true;
+  });
   try {
     store.set({ status: T.debug.benchRunning });
     g.actions.setWalls('cut');
@@ -162,9 +168,13 @@ export async function runBench(g: Game, opts: BenchOpts) {
         // отметки — по счёту замеров, а не по длине их памяти: память обрезается
         const gpu0 = g.stage.gpu.taken;
         const rt0 = g.client.roundTripsTaken;
+        const scenario = g.scenario.id;
+        const gameTimeStart = g.t;
+        let speedChanged = g.speed !== 1 || g.ff;
         let last = 0;
         const t0 = performance.now();
         g.onFrame = ts => {
+          if (g.speed !== 1 || g.ff) speedChanged = true;
           if (last) interval.push(ts - last);
           last = ts;
           place((performance.now() - t0) / (secs * 1000));
@@ -191,7 +201,7 @@ export async function runBench(g: Game, opts: BenchOpts) {
           people: g.view.people.filter(p => p.present).length,
           vehicles: g.view.vehicles.length,
           pallets: g.view.units.size + g.extra.length,
-          gameTime: g.t,
+          scenario, gameTimeStart, gameTime: g.t, speedChanged,
           frames: interval.length,
           fps: Math.round((interval.length / secs) * 10) / 10,
           frameMs: iv,
@@ -235,7 +245,7 @@ export async function runBench(g: Game, opts: BenchOpts) {
       cores: navigator.hardwareConcurrency,
       viewport: { w: g.host.clientWidth, h: g.host.clientHeight, dpr: window.devicePixelRatio || 1 },
       settings: {
-        secs, warm, qualities, cameras: cams, scenario: g.scenario.id, scene: SCENE, walls: 'cut', layer: opts.layer ?? 'plain',
+        secs, warm, qualities, cameras: cams, initialScenario, scenario: g.scenario.id, scenarioChanged, scene: SCENE, walls: 'cut', layer: opts.layer ?? 'plain',
         camera: 'perspective 20°, pitch 52°; overview and a close pass along the racks and the line (half-height 6 m)',
       },
       scene: {
@@ -275,6 +285,7 @@ export async function runBench(g: Game, opts: BenchOpts) {
     window.__benchError = String((e as Error)?.stack ?? e);
     store.set({ error: String(e) });
   } finally {
+    unsubscribe();
     g.onFrame = null;
     g.manual = false;
     running = false;

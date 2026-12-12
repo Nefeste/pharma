@@ -161,6 +161,8 @@ describe('извещение ведёт на место', () => {
     expect(goOf(plant, { kind: 'lotRejected', lot: 'L1', deviation: 'D1' })).toEqual({ panel: 'lab' });
     expect(goOf(plant, { kind: 'investigation', id: 'I1', batch: 'B2', lot: 'L1', method: 'test.dissolution', code: 'PA002' })).toEqual({ inv: 'I1' });
     expect(goOf(plant, { kind: 'qualLost', person: 'E9', role: 'role.operator', tab: 1009, doc: 'SOP-0015' })).toEqual({ thing: { kind: 'person', n: 9 } });
-    expect(goOf(plant, { kind: 'morning', day: 1 })).toBeUndefined();
+    expect(goOf(plant, { kind: 'morning', day: 1 })).toEqual({ panel: 'morning' });
+    expect(goOf(plant, { kind: 'truck', truck: 'T7', po: 'P1' })).toEqual({ thing: { kind: 'truck', n: 7, customer: false } });
+    expect(goOf(plant, { kind: 'letter', id: 'let.c1.truck', from: 'mentor' })).toEqual({ panel: 'letters', letter: 'let.c1.truck' });
   });
 });

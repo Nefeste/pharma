@@ -12,7 +12,7 @@ import type { Layer } from '../app/floor';
 import type { Go, Pause } from '../app/pauses';
 import type { Cue, Layer as SoundLayer } from '../app/sound';
 import type { Dept, HeadId, Id, OvertimeMode, Plant, SeatId } from '../content/types';
-import type { Ymd } from '../engine/core/calendar';
+import { DAY, type Ymd } from '../engine/core/calendar';
 import type { Command, DeptMode, ForkOpt, Head, PolicyValue, Via } from '../engine/types';
 import type { RunSum } from '../engine/plan/run';
 import type { Change, RouteChange } from '../engine/plan/schedule';
@@ -53,6 +53,9 @@ export type JobsFilter = 'plan' | 'work' | 'done' | 'cancelled';
 export type Speed = 0 | 1 | 2 | 3 | 4 | 5;
 export const LIVE: Speed = 5;
 
+// Номер суток для игрока одинаков в ленте событий и у часов, без прогрева сценария.
+export const campaignDay = (day: number, warm = 0) => 1 + Math.max(0, day - Math.round(warm / DAY));
+
 export interface Hud {
   ready: boolean;
   error?: string;
@@ -74,7 +77,7 @@ export interface Hud {
   /**
    * извещения; `stop` — на нём мир встал (автопауза, Б2а); `go` — куда ведёт щелчок: вещь, окно или доска расследования
    */
-  notices: { t: number; text: string; stop?: true; go?: Go; sound?: Cue }[];
+  notices: { id: number; t: number; text: string; stop?: true; go?: Go; sound?: Cue }[];
   debug: boolean;
   quality: Quality;
   /** модели машин и пол: детальные из Blender или простые кодом (#109) */

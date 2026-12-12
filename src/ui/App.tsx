@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { momentOf } from '../engine/core/calendar';
 import { clock, dateText, money, named, T, whenText } from '../i18n';
 import { Departments } from './Departments';
+import { NoticeList } from './Notices';
 import { SymbolIcon } from './Symbol';
 import { Card } from './Card';
 import { Cash } from './Cash';
@@ -39,7 +40,7 @@ import { Find } from './Find';
 import { uiK } from '../app/scale';
 import { Stock } from './Stock';
 import { watchFor } from '../app/watch';
-import { type Actions, type Hud, LIVE, LOAD_STEPS, type Speed, type Store, useHud } from './store';
+import { type Actions, campaignDay, type Hud, LIVE, LOAD_STEPS, type Speed, type Store, useHud } from './store';
 
 const SPEEDS: Speed[] = [1, 2, 3, 4];
 
@@ -78,7 +79,7 @@ export function App({ store, actions }: { store: Store; actions: Actions }) {
           <div className="time-block">
             <span className="clock" data-test="clock">{clock(m.sec)}</span>
             <div><span className="date" data-test="date">{dateText(m)}</span>
-              <div className="day-label">{T.top.day(1 + Math.max(0, s.day - Math.round((db?.scenarios[scenario]?.warm ?? 0) / 86_400)))}
+              <div className="day-label">{T.top.day(campaignDay(s.day, db?.scenarios[scenario]?.warm))}
                 {paused && <strong data-test="paused"> · {T.top.pause}</strong>}
               </div>
             </div>
@@ -120,7 +121,7 @@ export function App({ store, actions }: { store: Store; actions: Actions }) {
             {paused && s.pauseReason && s.pauseReason !== s.notices[0]?.text && <span className="reason" title={s.pauseReason}>{s.pauseReason}</span>}
             <NoticeLine n={s.notices[0]} captions={s.sound.captions} actions={actions} />
           </div>
-          {s.notices.length > 0 && <NoticeList s={s} actions={actions} />}
+          <NoticeList s={s} actions={actions} />
           {s.top && <button className={s.cash.open ? 'balance on' : 'balance'} data-test="cash-open" title={T.cash.hint} onClick={actions.toggleCash}>
             <SymbolIcon name="cash" />
             <span data-test="top-cash" title={T.cash.day}>{T.cash.top(money(s.top.balance))}
@@ -270,42 +271,6 @@ function FirstScreen({ load, version }: { load: Hud['load']; version: string | u
       </div>
       {version && <div className="boot-ver muted">{T.app.version(version)}</div>}
     </div>
-  );
-}
-
-/** Языки окна (Б12): порядок кнопок. */
-
-/** Меню звука и языка (Б11, шаг 1; Б12, шаг 1): громкость ступенями по 10 % и «Подписи звуков»; запоминаются в окне. */
-// Извещения одного среза остаются доступны, даже если автопауза вывела вперёд только одно.
-function NoticeList({ s, actions }: { s: Hud; actions: Actions }) {
-  const list = useRef<HTMLDetailsElement>(null);
-  const close = () => {
-    if (list.current) list.current.open = false;
-  };
-  return (
-    <details className="notice-list" ref={list}
-      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) close(); }}
-      onKeyDown={e => {
-        if (e.key === 'Escape' && list.current?.open) {
-          e.stopPropagation();
-          close();
-          list.current.querySelector('summary')?.focus();
-        }
-      }}>
-      <summary title={T.top.recent} aria-label={T.top.recent}><SymbolIcon name="event" />{s.notices.length}</summary>
-      <div className="panel" data-test="recent">
-        <b>{T.top.recent}</b>
-        {s.notices.map((n, i) => {
-          const go = n.go;
-          return (
-            <div key={i}>
-              <span className="muted">{whenText(s.start, n.t)}</span>
-              {go ? <button type="button" className="link" onClick={() => { close(); actions.go(go); }}>{n.text}</button> : <span>{n.text}</span>}
-            </div>
-          );
-        })}
-      </div>
-    </details>
   );
 }
 

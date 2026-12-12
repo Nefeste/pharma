@@ -176,7 +176,7 @@ export function keepOff(keep: Keep | undefined, off: readonly Pause[]) {
 }
 
 /** Куда ведёт щелчок по извещению: вещь на полу, окно, справочник на своей вкладке, доска расследования или журнал на записи. */
-export type Go = { thing: Thing } | { panel: 'gantt' | 'morning' | 'lab' | 'policies' | 'sop' | 'portfolio' | 'letters' } | { panel: 'ref'; tab: 'places' | 'partners' | 'people' } | { inv: string } | { journal: number };
+export type Go = { thing: Thing } | { panel: 'gantt' | 'morning' | 'lab' | 'policies' | 'sop' | 'portfolio' } | { panel: 'letters'; letter: string } | { panel: 'ref'; tab: 'places' | 'partners' | 'people' } | { inv: string } | { journal: number };
 
 /** Машина линии или оборудование участка по имени в плане — вещь для карточки. */
 export function machineThing(plant: Plant, id: string): Thing | undefined {
@@ -202,8 +202,10 @@ export function goOf(plant: Plant, n: Notice): Go | undefined {
       return thing ? { thing } : undefined;
     }
     case 'letter':
-      // письмо сценария (Б9) — к панели писем
-      return { panel: 'letters' };
+      return { panel: 'letters', letter: n.id };
+    case 'morning':
+      return { panel: 'morning' };
+    case 'truck':
     case 'truckWait':
       return { thing: { kind: 'truck', n: Number(n.truck.slice(1)), customer: false } };
     case 'materialLate':

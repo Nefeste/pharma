@@ -59,7 +59,7 @@ export async function brandPart(x) {
     await page.waitForFunction(() => document.documentElement.lang === 'en' && document.querySelector('[data-test=lang][data-lang=en]')?.classList.contains('on'), null, { timeout: 10_000 });
     const enBar = await page.evaluate(() => ({
       morning: document.querySelector('[data-test=until-morning]')?.textContent ?? '',
-      rows: new Set([...document.querySelectorAll('.top button')].slice(0, 12).map(b => Math.round(b.getBoundingClientRect().top))).size,
+      rows: new Set([...document.querySelectorAll('.top > .group button, .top > .balance')].map(b => Math.round(b.getBoundingClientRect().top))).size,
       kept: localStorage.getItem('pharma.lang'),
     }));
     await page.mouse.move(640, 500);

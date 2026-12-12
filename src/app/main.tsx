@@ -77,6 +77,7 @@ const actions: Actions = {
   select: later('select'),
   showUnit: later('showUnit'),
   show: later('show'),
+  follow: later('follow'),
   release: later('release'),
   assess: later('assess'),
   classify: later('classify'),

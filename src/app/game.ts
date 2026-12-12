@@ -159,6 +159,7 @@ export class Game {
   readonly yard = new Yard();
   /** выбранная вещь и что было на экране в последнем кадре — для выбора щелчком и рамки (3б) */
   selected: Thing | undefined;
+  private backToRow?: () => Thing | undefined;
   /** паллеты на местах последнего кадра — для выбора щелчком и сценария в браузере */
   pallets: PalletView[] = [];
   private carriedNow: PalletView[] = [];
@@ -204,7 +205,7 @@ export class Game {
   readonly frames: { interval: number[]; draw: number[] } = { interval: [], draw: [] };
   private last = 0;
   private hudAt = 0;
-  private notices: { t: number; text: string; inv?: string }[] = [];
+  private notices: Hud['notices'] = [];
   /** сохранения: папка игры в Electron, хранилище страницы в браузере; записи — строго по очереди */
   disk: Disk = pageDisk();
   private saving: Promise<unknown> = Promise.resolve();
@@ -387,7 +388,17 @@ export class Game {
     if (sl.rev !== this.world.rev) return;
     // новый завод (после «Начать» и загрузки): паллеты прежнего окно забывает — иначе паллета, которой у нового завода нет,
     // оставалась бы на полу, и её карточка — «Этого больше нет на заводе»
-    if (s.fresh) this.view.reset();
+    if (s.fresh) {
+      this.view.reset();
+      this.backToRow = undefined;
+      this.selected = undefined;
+      this.notices.length = 0;
+      const lab = this.store.get().lab;
+      this.store.set({
+        pauseReason: undefined, selected: undefined, card: undefined, cardFocus: undefined,
+        lab: { ...lab, loadId: (lab.loadId ?? 0) + 1, view: undefined, chart: undefined },
+      });
+    }
     // перевозки — по прежним местам паллет окна, до того как срез их перепишет; места нового плана — другие: срез стройки
     // перевозок не даёт
     this.flows.step(sl.t, relaid || s.fresh ? [] : movesOf(this.layout.plan, this.view.units, this.view.trucks, sl));
@@ -545,7 +556,10 @@ export class Game {
     }
     // совещание S&OP (Б6г) открылось и ждёт игрока — окно совещания открывается само, как планёрка
     if (s.notices.some(n => n.kind === 'sop' && n.open) && !this.store.get().sop.open) this.actions.toggleSop();
-    if (s.stopped) this.autopause();
+    if (s.stopped) {
+      this.store.set({ pauseReason: this.notices.find(n => n.t === this.t && n.stop)?.text });
+      this.autopause();
+    }
     this.gotSlice();
   }
 
@@ -1025,6 +1039,7 @@ export class Game {
     setSpeed: s => {
       // пока открыт экран «Кем вы будете», мир стоит
       if (this.store.get().seats.open) return;
+      this.store.set({ pauseReason: undefined });
       this.speed = s;
       this.ff = false;
       // скорость сменили — смотреть перестали (сами или потому, что работа кончилась)
@@ -1040,6 +1055,7 @@ export class Game {
       const target = now < day + MORNING ? day + MORNING : day + 86400 + MORNING;
       this.ffLeft = target - now;
       this.ff = this.ffLeft > 0;
+      this.store.set({ pauseReason: T.morning.button });
       this.ffTo = 'morning';
       this.hud();
     },
@@ -1048,6 +1064,7 @@ export class Game {
       this.stopWatching();
       this.ffLeft = EVENT_CAP;
       this.ff = true;
+      this.store.set({ pauseReason: undefined });
       this.ffTo = 'event';
       this.hud();
     },
@@ -1476,7 +1493,7 @@ export class Game {
     deleteGame: slot => void removeSlot(this.disk, slot).then(() => this.refreshSaves()),
     toggleGoals: () => {
       const g = this.store.get().goals;
-      this.store.set({ goals: { ...g, open: !g.open } });
+      this.store.set({ goals: { ...g, open: !g.open }, ...(!g.open ? this.rightClosed('goals') : {}) });
       if (this.scenario.inspection) this.sendViews();
       this.seenLetters();
     },
@@ -1569,7 +1586,13 @@ export class Game {
       this.sendViews();
     },
     select: t => {
-      if (same(t, this.selected)) return;
+      const back = this.backToRow;
+      this.backToRow = undefined;
+      if (!t && back) t = back();
+      if (same(t, this.selected)) {
+        if (back) this.store.set({ cardFocus: undefined });
+        return;
+      }
       this.selected = t;
       this.store.set({ selected: t, card: undefined, cardFocus: undefined });
       this.sendViews();
@@ -1596,6 +1619,7 @@ export class Game {
     toggleLab: () => {
       const l = this.store.get().lab;
       this.store.set({ lab: { ...l, open: !l.open }, ...this.rightClosed('lab') });
+      if (l.open) document.querySelector<HTMLButtonElement>('.departments [data-id=lab]')?.focus({ preventScroll: true });
       this.sendViews();
       this.seenLetters();
     },
@@ -1828,6 +1852,23 @@ export class Game {
       this.sendViews();
     },
     showUnit: n => this.actions.show({ kind: 'unit', n }),
+    // Исходная панель остаётся смонтированной. Её фильтры и раскрытые записи сохраняет React.
+    follow: (t, from, focus) => {
+      const origin = this.viewOf();
+      const selected = this.selected;
+      const panel = from.closest('[role=dialog]');
+      const scroll = panel?.scrollTop;
+      this.actions.show(t, focus);
+      if (t.kind === 'unit') this.store.set({ cardFocus: { section: 'title' } });
+      this.backToRow = () => {
+        if (!panel?.isConnected) return;
+        this.applyView(origin);
+        if (scroll !== undefined) panel.scrollTop = scroll;
+        const target = from.isConnected ? from : panel.querySelector<HTMLElement>('.close');
+        target?.focus({ preventScroll: true });
+        return selected;
+      };
+    },
     show: (t, focus) => {
       this.inspectionWalk = undefined;
       const r = t.kind === 'room' ? this.layout.rooms[t.i] : undefined;
@@ -1863,10 +1904,6 @@ export class Game {
   };
 
   /**
-   * Справа — одна панель: открыть одну — значит закрыть две другие и расписание (оно во всю ширину); без `keep` — закрыть
-   * все три.
-   */
-  /**
    * Большие окна во всю ширину — доска расследования и справочник — закрыты (Б5а): журнал справа открывают из них, а под
    * ними его не видно; к ним ведёт «К вещи».
    */
@@ -1875,9 +1912,11 @@ export class Game {
     return { ...(h.inv.open ? { inv: { open: false } } : {}), ...(h.ref.open ? { ref: { ...h.ref, open: false } } : {}), ...(h.kpi.open ? { kpi: { ...h.kpi, open: false } } : {}) };
   }
 
-  private rightClosed(keep?: 'stock' | 'cash' | 'lab' | 'now' | 'journal'): Partial<Hud> {
+  private rightClosed(keep?: 'stock' | 'cash' | 'lab' | 'now' | 'journal' | 'goals'): Partial<Hud> {
     const h = this.store.get();
     return {
+      ...(keep ? { ...this.bigClosed(), ...this.sopClosed(), ...this.policiesClosed(), ...this.portfolioClosed() } : {}),
+      ...(keep !== 'goals' && h.goals.open ? { goals: { ...h.goals, open: false } } : {}),
       ...(keep !== 'stock' ? { stock: { ...h.stock, open: false } } : {}),
       ...(keep !== 'cash' ? { cash: { ...h.cash, open: false } } : {}),
       ...(keep !== 'lab' ? { lab: { ...h.lab, open: false } } : {}),

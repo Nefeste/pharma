@@ -1,6 +1,8 @@
 // Панель лаборатории (docs/specs/2026-10-panels.md, 3г): очередь — партии на пути через лабораторию, их испытания и чего
 // они ждут, «Поднять пробу» — команда игрока; контрольная карта X–Rm средней массы таблеток по МОК — точки, границы,
 // признаки особых причин, допуск пунктиром. Виды собирает поток расчёта (src/sim/lab.ts); здесь — слова и рисунок.
+import { useLayoutEffect, useRef, useState } from 'react';
+import { SymbolIcon } from './Symbol';
 import type { Ymd } from '../engine/core/calendar';
 import { named, num, T, whenText } from '../i18n';
 import type { ChartView, LabLotRow, Limits, Signal, TaskNow } from '../sim/lab';
@@ -27,78 +29,104 @@ export function causeText(n: TaskNow): string {
 /** Доли 1/10 000 номинала — процентами с двумя знаками. */
 const pct = (v: number) => `${num(v / 100, 2)} %`;
 
-function Queue({ rows, start, actions, act }: { rows: LabLotRow[]; start: Ymd; actions: Actions; act: Act }) {
-  if (rows.length === 0) return <div className="muted empty">{T.lab.empty}</div>;
-  return (
-    <table className="grid lab" data-test="lab-queue">
-      <thead>
-        <tr>
-          <th>{T.lab.cols.lot}</th>
-          <th>{T.lab.cols.stage}</th>
-          <th>{T.lab.cols.waits}</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(r => (
-          <LotRows key={r.lot} r={r} start={start} actions={actions} act={act} />
-        ))}
-      </tbody>
-    </table>
-  );
+function lotName(r: LabLotRow) {
+  return r.batch ? T.lab.batch(r.batch) : T.lotCode(...r.code);
 }
 
-function LotRows({ r, start, actions, act }: { r: LabLotRow; start: Ymd; actions: Actions; act: Act }) {
+function Queue({ rows, hud, actions, act }: { rows: LabLotRow[]; hud: Hud; actions: Actions; act: Act }) {
+  const [expanded, setExpanded] = useState<string>();
+  const [before, setBefore] = useState<{ at: number; lot: string; rows: LabLotRow[] }>();
+  const { start } = hud;
+  const paused = !hud.ff && hud.speed === 0;
+  const raised = before && paused && before.at === hud.t && rows.find(r => r.lot === before.lot && r.rush);
+  const change = useRef<HTMLDivElement>(null);
+  const visible = !!raised;
+  useLayoutEffect(() => {
+    if (visible) {
+      change.current?.scrollIntoView({ block: 'nearest' });
+      change.current?.focus({ preventScroll: true });
+    }
+  }, [visible, before]);
+  const moves: string[] = [];
+  if (raised && before) {
+    const ranks = new Map(before.rows.map(r => [r.lot, r.rank]));
+    for (const r of rows) {
+      const from = ranks.get(r.lot);
+      if (!from || !r.rank || from === r.rank) continue;
+      const line = T.lab.moved(lotName(r), from, r.rank);
+      if (r.lot === raised.lot) moves.unshift(line);
+      else if (r.rank > from) moves.push(T.lab.later + ' · ' + line);
+    }
+  }
+  if (!rows.length) return <div className="muted empty">{T.lab.empty}</div>;
   return (
-    <>
-      <tr className="lot" data-test="lab-row" data-lot={r.lot}>
-        <td>
-          {r.rush ? <span className="rush" title={T.lab.rushed}>▲ </span> : null}
-          <span className="mono">{T.lotCode(...r.code)}</span> {named(db?.materials[r.material]?.name, r.material)}
-          {r.spec ? (
-            <span className="muted" data-test="lab-spec">
-              {' '}
-              · {T.lab.bySpec(docText('specs', r.spec))}
-            </span>
-          ) : null}
-        </td>
-        <td>{r.stage === 'tests' ? T.lab.stageTests(r.done, r.all) : T.lab.stage[r.stage]}</td>
-        <td className="muted">{nowText(r.now, start)}</td>
-        <td className="nowrap">
-          <button
-            type="button"
-            disabled={r.rush || !actOn(act)}
-            onClick={() => (act.mine ? actions.rush(r.lot) : actions.memo([{ kind: 'rush', lot: r.lot }]))}
-            title={act.mine ? T.lab.rushHint : act.title}
-            data-test="lab-rush"
-            data-memo={act.memo ?? undefined}
-          >
-            {r.rush ? T.lab.rushed : actLabel(act, T.lab.rush)}
-          </button>
-        </td>
-      </tr>
-      {r.tests.map((q, i) => {
-        const m = db?.tests[q.method];
+    <div className="samples" data-test="lab-queue">
+      <div className="queue-head"><b>{T.lab.queueOrder}</b><span>{T.lab.impact}</span></div>
+      {!act.mine && <div className="memo-info">{act.title}</div>}
+      {raised && <div ref={change} tabIndex={-1} className="movement" role="status" data-test="lab-moved">
+        {moves.length ? moves.map(line => <div key={line}>{line}</div>) : T.lab.same}
+      </div>}
+      {rows.slice().sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity)).map(r => {
+        const open = expanded === r.lot;
+        const task = r.pending ?? r.now ?? r.tests.find(t => t.now)?.now;
+        const code = T.lotCode(...r.code);
         return (
-          <tr key={i} className="test">
-            <td className="sub">
-              {named(m?.name, q.method)}
-              {q.inv ? <span className="muted"> · {T.lab.invTest}</span> : null}
-            </td>
-            <td>
-              {T.lab.state[q.state]}
-              {q.inst ? <span className="muted"> · {named(db?.instruments[q.inst]?.name, q.inst)}</span> : null}
-            </td>
-            <td className="muted">{nowText(q.now, start)}</td>
-            <td className={q.pass === false ? 'bad' : ''}>{q.result !== undefined ? T.lab.result(q.pass !== false) : ''}</td>
-          </tr>
+          <section className={open ? 'sample expanded' : 'sample'} key={r.lot} data-test="lab-row" data-lot={r.lot} data-rank={r.rank}>
+            <button type="button" className="sample-head" data-test="lab-sample" aria-expanded={open}
+              onClick={() => setExpanded(open ? undefined : r.lot)}>
+              <span className="rank" title={r.rank ? T.lab.queueOrder : T.lab.outside}>{r.rank ?? '—'}</span>
+              <span className="sample-id">
+                <b>{lotName(r)}</b>{r.sample && <span>{T.lab.sample(r.sample)}</span>}
+              </span>
+              <span>{r.stage === 'tests' ? T.lab.stageTests(r.done, r.all) : T.lab.stage[r.stage]}</span>
+              <SymbolIcon name="down" />
+            </button>
+            <div className="sample-body">
+              <div>{named(db?.materials[r.material]?.name, r.material)}</div>
+              {task && <div className={task.wait ? 'waiting' : 'muted'}>{nowText(task, start)}</div>}
+              {open && <div className="sample-tests">
+                <div className="muted">{T.lab.cols.lot} {code}
+                  {r.spec && <span data-test="lab-spec"> · {T.lab.bySpec(docText('specs', r.spec))}</span>}
+                </div>
+                {r.now && r.pending && r.now.busy && <div>{nowText(r.now, start)}</div>}
+                {r.tests.map((q, i) => (
+                  <div className="sample-test" key={i}>
+                    <div><b>{named(db?.tests[q.method]?.name, q.method)}</b>
+                      {q.inv && <span> · {T.lab.invTest}</span>}
+                      {q.inst && <span className="muted"> · {named(db?.instruments[q.inst]?.name, q.inst)}</span>}
+                    </div>
+                    <div className={q.pass === false ? 'bad' : q.result !== undefined ? 'verified' : 'muted'}>
+                      {q.result !== undefined ? T.lab.result(q.pass !== false) : T.lab.state[q.state]}
+                    </div>
+                    {q.now && <div className="muted">{nowText(q.now, start)}</div>}
+                  </div>
+                ))}
+              </div>}
+              <div className="sample-actions">
+                {r.unit !== undefined && <button type="button" data-test="lab-locate" onClick={e => actions.follow({ kind: 'unit', n: r.unit! }, e.currentTarget)}>
+                  <SymbolIcon name="pin" />{T.lab.locate}
+                </button>}
+                {open && !r.rush && <button type="button" className="link" onClick={e => {
+                  e.currentTarget.closest('section')?.querySelector<HTMLButtonElement>('.sample-head')?.focus();
+                  setExpanded(undefined);
+                }}>{T.lab.keep}</button>}
+                <button type="button" className={r.rush ? 'is-rushed' : 'raise'} disabled={r.rush || !actOn(act)}
+                  onClick={() => {
+                    if (!act.mine) return actions.memo([{ kind: 'rush', lot: r.lot }]);
+                    setBefore(paused ? { at: hud.t, lot: r.lot, rows } : undefined);
+                    actions.rush(r.lot);
+                  }} title={act.mine ? T.lab.rushHint : act.title} data-test="lab-rush" data-memo={act.memo}>
+                  <SymbolIcon name="up" />{r.rush ? T.lab.rushed : actLabel(act, T.lab.rush)}
+                </button>
+              </div>
+            </div>
+          </section>
         );
       })}
-    </>
+    </div>
   );
 }
 
-/** карта массы таблеток по МОК и карта растворения по сериям продукта (Д1, §26.5) */
 const MASS = 'test.ipc.mass';
 const DISS = 'test.dissolution';
 const W = 720;
@@ -191,12 +219,14 @@ function Chart({ v, start }: { v: ChartView; start: Ymd }) {
 
 export function Lab({ hud, actions }: { hud: Hud; actions: Actions }) {
   const { tab, view, chart } = hud.lab;
+  const close = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { close.current?.focus({ preventScroll: true }); }, []);
   return (
-    <div className="stock panel labp" id="lab" role="dialog" aria-labelledby="lab-title" data-test="lab">
+    <div className={tab === 'queue' ? 'stock panel labp lab-queue' : 'stock panel labp'} id="lab" role="dialog" aria-labelledby="lab-title" data-test="lab">
       <div className="phead">
-        <b id="lab-title">{T.lab.title}</b>
+        <SymbolIcon name="lab" /><b id="lab-title">{T.lab.title}</b>
         <span className="muted">{tab === 'queue' ? T.lab.question : T.lab.chartQuestion}</span>
-        <button type="button" className="close" onClick={() => actions.toggleLab()} title={T.card.closeHint}>
+        <button type="button" className="close" ref={close} onClick={() => actions.toggleLab()} title={T.card.closeHint}>
           ✕
         </button>
       </div>
@@ -211,13 +241,11 @@ export function Lab({ hud, actions }: { hud: Hud; actions: Actions }) {
       {tab === 'queue' ? (
         view ? (
           <>
-            <div className="muted">
-              {T.lab.instruments}:{' '}
-              {view.instruments
-                .map(i => `${named(db?.instruments[i.type]?.name, i.type)} — ${i.method ? T.lab.busyWith(named(db?.tests[i.method]?.name, i.method)) : T.lab.free}`)
-                .join('; ')}
-            </div>
-            <Queue rows={view.rows} start={hud.start} actions={actions} act={actOf(hud, 'quality', { kind: 'rush', lot: '' })} />
+            <Queue rows={view.rows} hud={hud} actions={actions} act={actOf(hud, 'quality', { kind: 'rush', lot: '' })} />
+            <details className="lab-tools">
+              <summary>{T.lab.instruments} · {view.instruments.length}</summary>
+              {view.instruments.map((i, k) => <div key={k}>{named(db?.instruments[i.type]?.name, i.type)} — {i.method ? T.lab.busyWith(named(db?.tests[i.method]?.name, i.method)) : T.lab.free}</div>)}
+            </details>
           </>
         ) : (
           <div className="muted">{T.app.loading}</div>

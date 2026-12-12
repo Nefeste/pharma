@@ -7,7 +7,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import { momentOf } from '../engine/core/calendar';
 import { clock, dateText, money, named, T, whenText } from '../i18n';
-import type { WallMode } from '../render/world';
+import { Departments } from './Departments';
+import { SymbolIcon } from './Symbol';
 import { Card } from './Card';
 import { Cash } from './Cash';
 import { db } from './db';
@@ -41,7 +42,7 @@ import { watchFor } from '../app/watch';
 import { type Actions, type Hud, LIVE, LOAD_STEPS, type Speed, type Store, useHud } from './store';
 
 const SPEEDS: Speed[] = [1, 2, 3, 4];
-const WALLS: WallMode[] = ['full', 'cut', 'down'];
+
 
 export function App({ store, actions }: { store: Store; actions: Actions }) {
   const s = useHud(store);
@@ -69,22 +70,22 @@ export function App({ store, actions }: { store: Store; actions: Actions }) {
     );
   if (!s.ready) return <FirstScreen load={s.load} version={s.version} />;
   const m = momentOf(s.start, s.t);
-  const mine = s.top?.seats?.map(id => T.seats.names[id]).join(', ');
+  const paused = s.speed === 0 && !s.ff;
   return (
     <>
       <Guard name={T.app.title}>
         <div className="top panel" ref={top}>
-          <span className="clock" data-test="clock">
-            {clock(m.sec)}
-          </span>
-          <span className="date" data-test="date">
-            {dateText(m)}
-          </span>
-          {/* сутки — от старта игрока: прогрев сценария (Б9) не в счёт */}
-          <span className="stat">{T.top.day(Math.max(0, s.day - Math.round((db?.scenarios[scenario]?.warm ?? 0) / 86_400)))}</span>
+          <div className="time-block">
+            <span className="clock" data-test="clock">{clock(m.sec)}</span>
+            <div><span className="date" data-test="date">{dateText(m)}</span>
+              <div className="day-label">{T.top.day(1 + Math.max(0, s.day - Math.round((db?.scenarios[scenario]?.warm ?? 0) / 86_400)))}
+                {paused && <strong data-test="paused"> · {T.top.pause}</strong>}
+              </div>
+            </div>
+          </div>
           <span className="group">
-            <button className={s.speed === 0 && !s.ff ? 'on' : ''} onClick={() => actions.setSpeed(0)} title={T.top.pause}>
-              ❚❚
+            <button className={paused ? 'on' : ''} onClick={() => actions.setSpeed(0)} data-test="pause" title={T.top.pause} aria-label={T.top.pause}>
+              <SymbolIcon name="pause" />
             </button>
             <button className={s.speed === LIVE && !s.ff ? 'on' : ''} onClick={() => actions.setSpeed(LIVE)} title={T.top.liveHint} data-test="live">
               {T.top.live}
@@ -95,109 +96,43 @@ export function App({ store, actions }: { store: Store; actions: Actions }) {
               </button>
             ))}
             <button className={s.ff && s.ffTo === 'morning' ? 'on' : ''} onClick={() => actions.untilMorning()} title={T.top.morningHint} data-test="until-morning">
-              {T.top.morning}
+              <SymbolIcon name="morning" />{T.top.morning}
             </button>
             <button className={s.ff && s.ffTo === 'event' ? 'on' : ''} onClick={() => actions.untilEvent()} title={T.top.eventHint} data-test="until-event">
-              {T.top.event}
+              <SymbolIcon name="event" />{T.top.event}
             </button>
-            <button type="button" className={s.pauses.open ? 'on' : ''} onClick={() => actions.togglePauses()} title={T.pauses.hint} data-test="pauses-open">
-              {T.pauses.button}
-            </button>
-          </span>
-          <span className="group" data-test="walls">
-            <span className="label">{T.view.walls}</span>
-            {WALLS.map(m => (
-              <button key={m} className={s.walls === m ? 'on' : ''} onClick={() => actions.setWalls(m)}>
-                {m === 'full' ? T.view.wallsFull : m === 'cut' ? T.view.wallsCut : T.view.wallsDown}
-              </button>
-            ))}
-          </span>
-          <span className="group">
-            <button type="button" className={s.menu.open ? 'on' : ''} onClick={() => actions.toggleMenu()} title={T.saves.menuHint} data-test="menu-open">
-              {T.saves.menu}
-            </button>
-            <button type="button" className={s.settings.open ? 'on' : ''} onClick={() => actions.toggleSettings()} title={T.settings.hint} data-test="settings-open">
-              {T.settings.button(Math.round(s.sound.volume * 100))}
+            <button type="button" className={s.pauses.open ? 'on' : ''} onClick={() => actions.togglePauses()} aria-label={T.pauses.button} title={T.pauses.button + " · " + T.pauses.hint} data-test="pauses-open">
+              <SymbolIcon name="policies" />
             </button>
           </span>
-          <span className="group nav" data-test="nav">
-            <button type="button" className={`seatbtn${s.seats.open ? ' on' : ''}`} onClick={() => actions.openSeats()} title={`${T.seats.hint}${mine ? ` · ${mine}` : ''}`} data-test="seats-open">
-              {mine ? `${T.seats.button}: ${mine}` : T.seats.button}
-            </button>
-            <button type="button" className={s.stock.open ? 'on' : ''} onClick={() => actions.toggleStock()} title={T.stock.hint} data-test="stock">
-              {T.stock.button}
-            </button>
-            <button type="button" className={s.morning.open ? 'on' : ''} onClick={() => (s.morning.open ? actions.closeMorning(false) : actions.openMorning())} title={T.morning.hint} data-test="morning-open">
-              {T.morning.button}
-            </button>
-            <button type="button" className={s.cash.open ? 'on' : ''} onClick={() => actions.toggleCash()} title={T.cash.hint} data-test="cash-open">
-              {T.cash.button}
-            </button>
-            <button type="button" className={s.lab.open ? 'on' : ''} onClick={() => actions.toggleLab()} title={T.lab.hint} data-test="lab-open">
-              {T.lab.button}
-            </button>
-            <button type="button" className={s.now.open ? 'on' : ''} onClick={() => actions.toggleNow()} title={T.now.hint} data-test="now-open">
-              {T.now.button}
-            </button>
-            <button type="button" className={s.journal.open ? 'on' : ''} onClick={() => actions.toggleJournal()} title={T.journal.hint} data-test="journal-open">
-              {T.journal.button}
-            </button>
-            <button type="button" className={s.kpi.open ? 'on' : ''} onClick={() => actions.toggleKpi()} title={T.kpi.hint} data-test="kpi-open">
-              {T.kpi.button}
-            </button>
-            <button type="button" className={s.policies.open ? 'on' : ''} onClick={() => actions.togglePolicies()} title={T.policies.hint} data-test="policies-open">
-              {T.policies.button}
-            </button>
-            <button type="button" className={s.sop.open ? 'on' : ''} onClick={() => actions.toggleSop()} title={T.sop.hint} data-test="sop-open">
-              {T.sop.button}
-            </button>
-            <button type="button" className={s.portfolio.open ? 'on' : ''} onClick={() => actions.togglePortfolio()} title={T.project.hint} data-test="portfolio-open">
-              {T.project.button}
-            </button>
-            <button type="button" className={s.chronicle.open ? 'on' : ''} onClick={() => actions.toggleChronicle()} title={T.chronicle.hint} data-test="chronicle-open">
-              {T.chronicle.button}
-            </button>
-            {s.letters.view ? (
-              <button type="button" className={`goalbtn${s.letters.open ? ' on' : ''}${s.letters.view.unread > 0 ? ' new' : ''}`} onClick={() => actions.toggleLetters()} title={T.letters.hint} data-test="letters-open">
-                ✉ {T.letters.button}
-                {T.letters.count(s.letters.view.unread)}
-              </button>
-            ) : null}
-            {s.goals.view && (s.goals.view.goals.length > 0 || s.goals.view.inspection) ? (
-              <button type="button" className={`goalbtn${s.goals.open ? ' on' : ''}`} onClick={() => actions.toggleGoals()} title={s.goals.view.inspection?.official ? T.inspection.visitTitle : s.goals.view.inspection ? T.inspection.title : T.campaign.hint} data-test="goals-open">
-                {s.goals.view.inspection?.official ? T.inspection.visitTitle : s.goals.view.inspection ? T.inspection.button : `${T.campaign.button} ${T.campaign.count(s.goals.view.goals.filter(g => g.met && !g.goal.top).length, s.goals.view.goals.filter(g => !g.goal.top).length)}`}
-              </button>
-            ) : null}
-            <button type="button" className={s.gantt.open ? 'on' : ''} onClick={() => actions.toggleGantt()} title={T.gantt.hint} data-test="gantt-open">
-              {T.gantt.button}
-            </button>
-            <button type="button" className={s.inv.open ? 'on' : ''} onClick={() => actions.toggleInv()} title={T.inv.hint} data-test="inv-open">
-              {T.inv.button}
-              {s.top && s.top.inv > 0 ? <span className="badge"> {s.top.inv}</span> : null}
-            </button>
-            <button type="button" className={s.ref.open ? 'on' : ''} onClick={() => actions.toggleRef()} title={T.ref.hint} data-test="ref-open">
-              {T.ref.button}
-            </button>
-          </span>
-          {s.top ? (
-            <span className="stat" data-test="top-cash" title={T.cash.day}>
-              {T.cash.top(money(s.top.balance))}
-              {Math.round(s.top.day / 100) !== 0 ? <span className={s.top.day < 0 ? 'bad' : 'muted'}> {money(s.top.day, true)}</span> : null}
-            </span>
-          ) : null}
-          {s.lag >= 5 && <span className="warn">{T.top.lag(s.lag)}</span>}
-          {s.watch ? (
-            <span className="watching" data-test="watching">
-              <span className="wtext" title={T.now.watching(rowTitle(s.watch))}>
-                {T.now.watching(rowTitle(s.watch))}
+          <div className="bulletin">
+            {s.lag >= 5 && <span className="warn">{T.top.lag(s.lag)}</span>}
+            {s.watch ? (
+              <span className="watching" data-test="watching">
+                <span className="wtext" title={T.now.watching(rowTitle(s.watch))}>
+                  {T.now.watching(rowTitle(s.watch))}
+                </span>
+                <button type="button" onClick={() => actions.unwatch()} title={T.now.stopHint} data-test="unwatch">
+                  {T.now.stop}
+                </button>
               </span>
-              <button type="button" onClick={() => actions.unwatch()} title={T.now.stopHint} data-test="unwatch">
-                {T.now.stop}
-              </button>
+            ) : null}
+            {paused && s.pauseReason && s.pauseReason !== s.notices[0]?.text && <span className="reason" title={s.pauseReason}>{s.pauseReason}</span>}
+            <NoticeLine n={s.notices[0]} captions={s.sound.captions} actions={actions} />
+          </div>
+          {s.notices.length > 0 && <NoticeList s={s} actions={actions} />}
+          {s.top && <button className={s.cash.open ? 'balance on' : 'balance'} data-test="cash-open" title={T.cash.hint} onClick={actions.toggleCash}>
+            <SymbolIcon name="cash" />
+            <span data-test="top-cash" title={T.cash.day}>{T.cash.top(money(s.top.balance))}
+              {Math.round(s.top.day / 100) !== 0 && <small className={s.top.day < 0 ? 'bad' : 'muted'}>{money(s.top.day, true)}</small>}
             </span>
-          ) : null}
-          <NoticeLine n={s.notices[0]} captions={s.sound.captions} actions={actions} />
+          </button>}
+          <span className="group">
+            <button className={s.settings.open ? 'on' : ''} onClick={actions.toggleSettings} title={T.settings.hint} aria-label={T.settings.button(Math.round(s.sound.volume * 100))} data-test="settings-open"><SymbolIcon name="settings" /></button>
+            <button className={s.menu.open ? 'on' : ''} onClick={actions.toggleMenu} title={T.saves.menuHint} aria-label={T.saves.menu} data-test="menu-open"><SymbolIcon name="menu" /></button>
+          </span>
         </div>
+        {!s.seats.open && !s.campaign.open && <Departments s={s} actions={actions} />}
       </Guard>
       {/* слои слева (Б1и; геймдизайн, §18) и подсказка у столбика под курсором; пока выбирают место, слоёв нет — из-под
           экрана «Кем вы будете» они выглядывали обрезком (второй проход по снимкам) */}
@@ -226,7 +161,7 @@ export function App({ store, actions }: { store: Store; actions: Actions }) {
         {s.cash.open && <Cash hud={s} actions={actions} />}
       </Guard>
       <Guard name={T.lab.button} close={s.lab.open ? actions.toggleLab : undefined}>
-        {s.lab.open && <Lab hud={s} actions={actions} />}
+        {s.lab.open && <Lab key={s.lab.loadId} hud={s} actions={actions} />}
       </Guard>
       <Guard name={T.now.button} close={s.now.open ? actions.toggleNow : undefined}>
         {s.now.open && <Now hud={s} actions={actions} />}
@@ -341,6 +276,39 @@ function FirstScreen({ load, version }: { load: Hud['load']; version: string | u
 /** Языки окна (Б12): порядок кнопок. */
 
 /** Меню звука и языка (Б11, шаг 1; Б12, шаг 1): громкость ступенями по 10 % и «Подписи звуков»; запоминаются в окне. */
+// Извещения одного среза остаются доступны, даже если автопауза вывела вперёд только одно.
+function NoticeList({ s, actions }: { s: Hud; actions: Actions }) {
+  const list = useRef<HTMLDetailsElement>(null);
+  const close = () => {
+    if (list.current) list.current.open = false;
+  };
+  return (
+    <details className="notice-list" ref={list}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) close(); }}
+      onKeyDown={e => {
+        if (e.key === 'Escape' && list.current?.open) {
+          e.stopPropagation();
+          close();
+          list.current.querySelector('summary')?.focus();
+        }
+      }}>
+      <summary title={T.top.recent} aria-label={T.top.recent}><SymbolIcon name="event" />{s.notices.length}</summary>
+      <div className="panel" data-test="recent">
+        <b>{T.top.recent}</b>
+        {s.notices.map((n, i) => {
+          const go = n.go;
+          return (
+            <div key={i}>
+              <span className="muted">{whenText(s.start, n.t)}</span>
+              {go ? <button type="button" className="link" onClick={() => { close(); actions.go(go); }}>{n.text}</button> : <span>{n.text}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 /**
  * Последнее извещение: на котором мир встал (автопауза, Б2а), — со знаком паузы, не только цветом (13-art.md, §14); щелчок
  * ведёт на место. Извещение о расследовании ведёт к его доске.
@@ -351,7 +319,7 @@ function NoticeLine({ n, captions, actions }: { n: Hud['notices'][number] | unde
   const said = captions && n.sound ? `${T.sound.caption(T.sound.names[n.sound] ?? n.sound)} ` : '';
   const text = `${said}${n.stop ? `❚❚ ${n.text}` : n.text}`;
   const cls = `notice${n.stop ? ' stop' : ''}`;
-  if (!n.go) return <span className={cls} data-test="notice">{text}</span>;
+  if (!n.go) return <span className={cls} title={text} data-test="notice">{text}</span>;
   const go = n.go;
   return (
     <button type="button" className={`${cls} link`} onClick={() => actions.go(go)} title={'inv' in go ? T.inv.hint : text} data-test={'inv' in go ? 'notice-inv' : 'notice-go'}>

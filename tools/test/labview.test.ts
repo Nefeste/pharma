@@ -95,6 +95,20 @@ describe('контрольная карта', () => {
 });
 
 describe('очередь', () => {
+  test('первое утро директора — проба, партия на полу и перестановка без выхода смены', () => {
+    const plant = newPlant(db, { scenario: 'scn.c1' });
+    apply(db, plant, { kind: 'seat', seats: ['director'] });
+    const [first, second] = labView(db, plant).rows;
+    expect([first.rank, second.rank]).toEqual([1, 2]);
+    expect(second.pending?.wait).toBe('shift');
+    expect(second.batch).toBe(plant.lots[second.lot].vendorLot);
+    expect(second.sample).toBe(plant.lots[second.lot].sample);
+    expect(Object.values(plant.containers).some(c => c.lot === second.lot && c.unit === 'U' + second.unit)).toBe(true);
+    apply(db, plant, { kind: 'rush', lot: second.lot, by: 'player' });
+    const after = labView(db, plant).rows;
+    expect(after.map(r => [r.lot, r.rank, r.pending?.wait])).toEqual([[second.lot, 1, 'shift'], [first.lot, 2, 'shift']]);
+  });
+
   test('строки — партии в лаборатории, кроме готовой продукции; испытания — как в учёте; поднятая — первой', () => {
     // мгновение, когда в лаборатории не меньше двух партий
     const st: PlantState = newPlant(db, { scenario: SC });

@@ -58,6 +58,12 @@ export interface LabLotRow {
   code: Code;
   material: Id;
   rush: boolean;
+  batch?: string;
+  sample?: string;
+  unit?: number;
+  /** Номер среди партий с открытыми задачами в порядке раздачи. У занятой без очереди номера нет. */
+  rank?: number;
+  pending?: TaskNow;
   stage: LabStage;
   done: number;
   all: number;
@@ -106,6 +112,10 @@ export function labView(db: ContentDb, s: PlantState): LabView {
   for (const q of Object.values(s.tests)) if (q.inv) extra.set(q.sample, [...(extra.get(q.sample) ?? []), q]);
   const rank = (t: Task) => (t.state === 'busy' ? -1 : (order.get(t.id) ?? Number.MAX_SAFE_INTEGER));
   const first = (list: Task[] | undefined) => (list ?? []).slice().sort((a, b) => rank(a) - rank(b))[0];
+  const unit = new Map<string, number>();
+  for (const c of Object.values(s.containers)) {
+    if (c.qty > 0 && s.units[c.unit] && !unit.has(c.lot)) unit.set(c.lot, Number(c.unit.slice(1)));
+  }
   const rows: (LabLotRow & { pos: number })[] = [];
   for (const lot of Object.values(s.lots)) {
     if (lot.status !== 'quarantine' && lot.status !== 'sampled' && lot.status !== 'testing') continue;
@@ -131,8 +141,19 @@ export function labView(db: ContentDb, s: PlantState): LabView {
     const all = [...(byLot.get(lot.id) ?? []), ...[...tests, ...more].flatMap(q => byTest.get(q.id) ?? [])];
     const pos = Math.min(Number.MAX_SAFE_INTEGER, ...all.map(t => order.get(t.id) ?? Number.MAX_SAFE_INTEGER));
     const spec = tests.find(q => q.spec)?.spec;
-    rows.push({ lot: lot.id, code: code(lot.code), material: lot.material, rush: !!lot.rush, stage, done, all: tests.length, ...(own ? { now: nowOf(s, own, db) } : {}), ...(spec ? { spec } : {}), tests: testRows, pos });
+    const batch = lot.batch && s.batches[lot.batch];
+    const pending = s.tasks[s.open[pos]];
+    rows.push({
+      lot: lot.id, code: code(lot.code), material: lot.material, rush: !!lot.rush, stage, done, all: tests.length,
+      ...(batch ? { batch: batchNo(batch.code) } : {}),
+      ...(sm ? { sample: sm.id } : {}),
+      ...(unit.has(lot.id) ? { unit: unit.get(lot.id)! } : {}),
+      ...(pending ? { pending: nowOf(s, pending, db) } : {}),
+      ...(own ? { now: nowOf(s, own, db) } : {}), ...(spec ? { spec } : {}), tests: testRows, pos,
+    });
   }
+  // Метка срочности переживает начало работы. Позицию считаем до группировки по этой метке.
+  rows.filter(r => r.pending).sort((a, b) => a.pos - b.pos).forEach((r, i) => { r.rank = i + 1; });
   rows.sort((a, b) => Number(b.rush) - Number(a.rush) || a.pos - b.pos || Number(a.lot.slice(1)) - Number(b.lot.slice(1)));
   return {
     view: 'lab',

@@ -597,6 +597,10 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
   const c = v.card;
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (hud.cardFocus?.section === 'title') {
+      card.current?.querySelector<HTMLElement>('#card-title')?.focus({ preventScroll: true });
+      return;
+    }
     if (c.kind !== 'dev' || hud.cardFocus?.section !== 'capa') return;
     const heading = card.current?.querySelector<HTMLElement>('#card-capa');
     heading?.scrollIntoView({ block: 'start' });
@@ -912,7 +916,7 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
   return (
     <div className={`card panel${beside ? ' beside' : ''}${over ? ' over' : ''}`} ref={card} id="card" data-test="card">
       <div className="cardhead">
-        <b id="card-title">{title}</b>
+        <b id="card-title" tabIndex={-1}>{title}</b>
         <button type="button" className="close" onClick={() => actions.select(undefined)} title={T.card.closeHint}>
           ✕
         </button>

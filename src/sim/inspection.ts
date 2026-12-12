@@ -3,8 +3,12 @@ import type { ContentDb } from '../content/types';
 import { dueWork } from '../engine/assets';
 import { DAY, daysFromCivil } from '../engine/core/calendar';
 import { liveOf } from '../engine/docs';
+import { dueOf } from '../engine/devclass';
+import { modeOf } from '../engine/heads';
+import { recordOf } from '../engine/journal';
+import { zonePlaces, zoneUnits } from '../engine/waste';
 import { inspectionPlan } from '../engine/inspection-result';
-import { inspectionAreas, inspectionAt, inspectionEvidence, inspectionHold, mayInspect, type Observation } from '../engine/inspection';
+import { inspectionAreas, inspectionAt, inspectionEvidence, inspectionHold, mayInspect, roleQueue, studyChoices, type Observation } from '../engine/inspection';
 import type { PlantState } from '../engine/types';
 import { thingOf } from './places';
 import type { Thing } from './views';
@@ -57,6 +61,31 @@ export function inspectionView(base: ContentDb, s: PlantState, withJournal = fal
     return [{ expires, work: due.work, inv: a.inv, type: a.type, family: a.family,
       booked: a.visit?.at, thing }];
   }).sort((a, b) => a.expires - b.expires || a.inv - b.inv)[0] : undefined;
+  const transfers = withJournal ? Object.values(s.tasks).filter(t =>
+    t.kind === 'move' && t.toKind === 'rejected' && t.lot && s.lots[t.lot]?.status === 'rejected').length : 0;
+  const disposal = transfers ? { transfers, occupied: zoneUnits(db, s).length, places: zonePlaces(db, s) } : undefined;
+  const qa = withJournal && mayInspect(s) ? {
+    mode: modeOf(s, 'qa'),
+    next: Object.values(s.heads.open).flatMap(n => {
+      const cmd = recordOf(s, n)?.ask?.cmd;
+      if (cmd?.kind !== 'assess') return [];
+      const d = s.deviations[cmd.deviation];
+      return d?.status === 'open' ? [{ n, id: d.id, due: dueOf(db, s, d) }] : [];
+    }).sort((a, b) => a.due - b.due || a.n - b.n)[0],
+  } : undefined;
+  const prep = withJournal ? {
+    check: db.scenarios[s.scenario].training.check,
+    choices: studyChoices(db, s).map(row => {
+      const task = s.people[row.person].task;
+      const queue = roleQueue(s, row.person).filter(t => t.id !== row.queued);
+      return { ...row, doing: task ? s.tasks[task]?.kind : undefined, waiting: queue[0]?.kind, count: queue.length,
+        scheduled: row.until - db.scenarios[s.scenario].training.ahead };
+    }),
+    orders: (s.story.inspectionStudies ?? []).map(({ jobs, ...order }) => {
+      const task = s.tasks[order.task];
+      return { ...order, total: jobs.length, remaining: order.result?.remaining ?? jobs.filter(id => s.tasks[id]).length, current: task?.kind, busy: task?.state === 'busy' };
+    }).reverse(),
+  } : undefined;
   const walk = withJournal ? {
     areas: inspectionAreas(s),
     allowed: mayInspect(s),
@@ -71,7 +100,7 @@ export function inspectionView(base: ContentDb, s: PlantState, withJournal = fal
     })),
   } : undefined;
   return {
-    at, official, next, stock: s.story.inspectionStock,
+    at, official, next, prep, qa, disposal, stock: s.story.inspectionStock,
     training: rows.filter(o => o.kind === 'training'),
     assets: rows.filter(o => o.kind === 'assets'),
     deviations: rows.filter(o => o.kind === 'deviations'),

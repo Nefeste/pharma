@@ -357,6 +357,7 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
     case 'selfInspection': {
       const notices: Notice[] = [];
       const at = selfInspectionCommand(db, s, cmd, notices);
+      if (cmd.op === 'prepare' && !notices.length) settle(db, s, notices);
       if (cmd.op === 'repeat' && notices.some(n => n.kind === 'inspectionUpdate')) steps(db, s, notices);
       if (at !== undefined) {
         s.until = at;

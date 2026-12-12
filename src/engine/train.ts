@@ -67,6 +67,14 @@ export function trainDay(db: ContentDb, s: PlantState, notices: Notice[]) {
 /** Задачи изучить документ, которые уже есть: `<человек>/<код>`. */
 const openStudies = (db: ContentDb, s: PlantState) => new Set(Object.values(s.tasks).flatMap(t => (t.trainee && t.doc ? [`${t.trainee}/${codeOfRev(db, t.doc)}`] : [])));
 
+export const FIRST_STUDY = Number.MAX_SAFE_INTEGER;
+
+/** То же обучение на посту сотрудника, что по расписанию. Высокий приоритет не прерывает занятого. */
+export function assignStudy(s: PlantState, plan: PlantPlan, p: Person, rev: Id, work: number, first = false) {
+  const prio = first ? FIRST_STUDY : TRAIN_PRIO.train;
+  return addTask(s, { kind: 'train', roles: [p.role], from: point(postOf(plan, p.role)), work, prio, trainee: p.id, doc: rev });
+}
+
 /** Кому пора учиться в день `day` — задача изучить документ на своём посту, если такой ещё нет. */
 function study(db: ContentDb, s: PlantState, p: Person, day: number, open: ReadonlySet<string>) {
   const sc = db.scenarios[s.scenario];
@@ -76,7 +84,7 @@ function study(db: ContentDb, s: PlantState, p: Person, day: number, open: Reado
     const rev = dueRev(db, p, code, day, sc.training.ahead);
     if (!rev) continue;
     const work = learnRec(db, learnable(db, code)!, rev).study;
-    addTask(s, { kind: 'train', roles: [p.role], from: point(postOf(plan, p.role)), work, prio: TRAIN_PRIO.train, trainee: p.id, doc: rev });
+    assignStudy(s, plan, p, rev, work);
   }
 }
 
@@ -98,7 +106,7 @@ export function retrain(db: ContentDb, s: PlantState, codes: readonly string[], 
       const d = learnable(db, code);
       if (!d) continue;
       const rev = inForce(db, d.kind, d.id, day);
-      addTask(s, { kind: 'train', roles: [p.role], from: point(postOf(plan, p.role)), work: learnRec(db, d, rev).study, prio: TRAIN_PRIO.train, trainee: p.id, doc: rev });
+      assignStudy(s, plan, p, rev, learnRec(db, d, rev).study);
       n++;
     }
   }
@@ -146,13 +154,25 @@ export function trainDone(db: ContentDb, s: PlantState, t: Task): boolean {
   if (t.kind === 'train') {
     const sc = db.scenarios[s.scenario];
     const at = postOf(planOf(db, s.plan), CHECKERS[0]);
-    addTask(s, { kind: 'trainCheck', roles: [...CHECKERS], not: [t.trainee!], from: point(at), work: sc.training.check, prio: TRAIN_PRIO.trainCheck, trainee: t.trainee, doc: t.doc });
+    const check = addTask(s, { kind: 'trainCheck', roles: [...CHECKERS], not: [t.trainee!], from: point(at), work: sc.training.check, prio: TRAIN_PRIO.trainCheck, trainee: t.trainee, doc: t.doc });
+    const order = s.story.inspectionStudies?.find(x => x.task === t.id);
+    if (order) {
+      order.studyTime = s.t - t.times![0];
+      order.task = check.id;
+    }
     return true;
   }
   if (t.kind === 'trainCheck') {
     const p = s.people[t.trainee!];
     const code = codeOfRev(db, t.doc!);
-    if (p) p.train[code] = record(db, code, t.doc!, momentOf(s.start, s.t).day);
+    if (p) {
+      p.train[code] = record(db, code, t.doc!, momentOf(s.start, s.t).day);
+      const order = s.story.inspectionStudies?.find(x => x.task === t.id);
+      if (order) order.result = {
+        at: s.t, until: p.train[code].until, checkTime: s.t - t.times![0],
+        remaining: order.jobs.filter(id => s.tasks[id]).length,
+      };
+    }
     return true;
   }
   return false;

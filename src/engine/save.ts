@@ -651,6 +651,8 @@ const STEPS: Record<number, (raw: Raw, db: ContentDb) => Raw> = {
     scheduleInspection(db, raw as unknown as PlantState);
     return raw;
   },
+  // 57 → 58. До первого поручения об обучении отдельного журнала нет.
+  57: raw => raw,
   // 52 → 53 (Б10): найм — одной группой `hiring`; хроника пуста — до этой версии записей не было
   52: raw => {
     // группа — на месте прежних полей: порядок ключей тот же, что у нового завода

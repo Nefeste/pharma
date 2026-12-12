@@ -80,7 +80,7 @@ import { db } from '../../src/content';
 import { visitLast } from '../../src/engine/assets';
 import { DAY, daysFromCivil, HOUR, isWorkday, MIN, momentOf } from '../../src/engine/core/calendar';
 import { apply, newPlant } from '../../src/engine/engine';
-import { INSPECTION_COMMON } from '../../src/engine/inspection';
+import { INSPECTION_COMMON, studyChoices } from '../../src/engine/inspection';
 import { areaCode, centerCode } from '../../src/engine/places';
 import { planOf } from '../../src/engine/plant';
 import { assessBlock, linkedTests } from '../../src/engine/qa';
@@ -90,13 +90,17 @@ import { pendingOf } from '../../src/engine/shifts';
 import { SCHEMA } from '../../src/engine/types';
 import { calOf } from '../../src/engine/workdays';
 
-// Схемы 55–57 — между остановками самоинспекции. С 56 в очереди есть назначенный визит инспекторов.
-if ([55, 56, 57].includes(SCHEMA)) {
+// Схемы 55–58 — между остановками самоинспекции. С 56 в очереди есть назначенный визит инспекторов.
+if ([55, 56, 57, 58].includes(SCHEMA)) {
   const s = newPlant(db, { scenario: 'scn.c5' });
   const unit = Object.values(s.assets).find(a => a.family === 'equipment' && a.recs.some(r => r.work === 'qual'))!;
   const area = areaCode(centerCode(unit.place));
   unit.recs = unit.recs.filter(r => r.work !== 'qual');
   apply(db, s, { kind: 'seat', seats: ['quality'] });
+  if ((SCHEMA as number) === 58) {
+    const { person, code, rev, until } = studyChoices(db, s)[0];
+    apply(db, s, { kind: 'selfInspection', op: 'prepare', person, code, rev, until, first: true });
+  }
   apply(db, s, { kind: 'selfInspection', op: 'start', areas: [area, INSPECTION_COMMON] });
   apply(db, s, { kind: 'selfInspection', op: 'visit', id: 1, area });
   if (!s.story.inspections?.[0]?.stops[0]?.check) throw new Error('У обхода не записана первая остановка');

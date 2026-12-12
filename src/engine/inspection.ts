@@ -9,8 +9,11 @@ import { dueOf } from './devclass';
 import { accessOf, fieldTo, route } from './nav';
 import { classOf, placesOf, roomAt } from './places';
 import { planOf, travel, type PlantPlan, type Point } from './plant';
-import { knows, rowsOf } from './quals';
-import { held } from './seats';
+import { inForce } from './docs';
+import { resort } from './tasks';
+import { assignStudy, codeOfRev, FIRST_STUDY } from './train';
+import { knows, learnable, learnRec, rowsOf } from './quals';
+import { DEPT_SEAT, held } from './seats';
 import type { SiteError } from './site/checks';
 import { errorsOf, thingRoom } from './site/edit';
 import { WALK } from './staff';
@@ -44,6 +47,7 @@ export interface SelfInspection {
 }
 
 export type SelfInspectionCommand = { kind: 'selfInspection' } & (
+  | { op: 'prepare'; person: string; code: string; rev: string; until: number; first: boolean; queued?: string }
   | { op: 'repeat'; report: number }
   | { op: 'start'; areas: string[] }
   | { op: 'visit'; id: number; area: string }
@@ -107,6 +111,40 @@ export const mayInspect = (s: PlantState) => {
   return !!seats?.some(seat => seat === 'director' || seat === 'quality');
 };
 
+// До визита можно перенести вперёд очередное обучение своего отдела. Уже поставленную
+// задачу (включая проверку знаний и CAPA) не заменяем и не дублируем.
+export function studyChoices(db: ContentDb, s: PlantState) {
+  const at = inspectionAt(db, s);
+  if (at === undefined || s.inspectionVisit || s.t >= at || s.t < playerStart(db, s)) return [];
+  const day = momentOf(s.start, s.t).day;
+  const visit = momentOf(s.start, at).day;
+  const seats = held(s) ?? [];
+  const open = new Map(Object.values(s.tasks).flatMap(t =>
+    t.trainee && t.doc ? [[t.trainee + '/' + codeOfRev(db, t.doc), t] as const] : []));
+  return Object.values(s.people).flatMap(p => {
+    const seat = DEPT_SEAT[db.roles[p.role].dept];
+    if ((seat !== 'quality' && seat !== 'supply') || (!seats.includes('director') && !seats.includes(seat))) return [];
+    return rowsOf(db, p).flatMap(code => {
+      const rec = p.train[code];
+      if (!rec || rec.until >= visit || !knows(db, p, code, day)) return [];
+      const pending = open.get(p.id + '/' + code);
+      if (pending && (pending.kind !== 'train' || pending.state !== 'open' || pending.doc !== rec.rev ||
+          pending.prio === FIRST_STUDY || s.story.inspectionStudies?.some(x => x.task === pending.id))) return [];
+      const d = learnable(db, code)!;
+      if (inForce(db, d.kind, d.id, day) !== rec.rev) return [];
+      const study = learnRec(db, d, rec.rev).study;
+      return [{ person: p.id, role: p.role, tab: p.tab, code, rev: rec.rev, until: rec.until, study, queued: pending?.id }];
+    });
+  }).sort((a, b) => a.until - b.until || a.tab - b.tab);
+}
+
+/** Открытые работы по основной роли, без обещания назначения конкретному человеку. */
+export function roleQueue(s: PlantState, person: string) {
+  const p = s.people[person];
+  return s.open.map(id => s.tasks[id]).filter(t =>
+    t.roles.includes(p.role) && !t.not?.includes(person) && (t.kind !== 'train' || t.trainee === person));
+}
+
 function reachable(plan: PlantPlan, point: Point | undefined): point is Point {
   if (!point) return false;
   const at = accessOf(plan.nav, point, 'walk');
@@ -120,6 +158,25 @@ export function selfInspectionCommand(db: ContentDb, s: PlantState, cmd: SelfIns
     return undefined;
   };
   if (!db.scenarios[s.scenario].inspection || s.t < playerStart(db, s)) return refuse('noSelfInspection');
+  if (cmd.op === 'prepare') {
+    const p = s.people[cmd.person];
+    if (!p) return refuse('inspectionStudyChanged');
+    const owner = DEPT_SEAT[db.roles[p.role].dept];
+    const seats = held(s) ?? [];
+    if (!seats.includes('director') && !seats.includes(owner)) return refuse('notYours', owner);
+    const row = studyChoices(db, s).find(r => r.person === cmd.person && r.code === cmd.code && r.rev === cmd.rev && r.until === cmd.until);
+    if (!row || row.queued !== cmd.queued || (row.queued && !cmd.first)) return refuse('inspectionStudyChanged');
+    const jobs = roleQueue(s, p.id).filter(t => t.id !== row.queued).map(t => t.id);
+    const task = row.queued ? s.tasks[row.queued] : assignStudy(s, planOf(db, s.plan), p, row.rev, row.study, cmd.first);
+    if (row.queued) {
+      task.prio = FIRST_STUDY;
+      resort(s);
+    }
+    (s.story.inspectionStudies ??= []).push({
+      at: s.t, person: p.id, tab: p.tab, role: p.role, code: row.code, until: row.until, first: cmd.first, task: task.id, jobs,
+    });
+    return undefined;
+  }
   if (!mayInspect(s)) return refuse('notYours', 'quality');
   if (cmd.op === 'repeat') {
     const visit = s.inspectionVisit;

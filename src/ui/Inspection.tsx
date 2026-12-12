@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { momentOf } from '../engine/core/calendar';
-import { clock, dateText, named, T } from '../i18n';
+import { clock, dateText, dayText, durText, named, T, whenText } from '../i18n';
 import type { GoalsView } from '../sim/goals';
 import type { ObservationView } from '../sim/inspection';
 import { assetClass, workName } from './assets';
@@ -169,6 +169,65 @@ function Visit({ visit, start, actions }: { visit: NonNullable<View['official']>
   );
 }
 
+function Preparation({ prep, start, actions }: { prep: NonNullable<View['prep']>; start: Start; actions: Actions }) {
+  const w = T.inspection.prep;
+  const [pick, setPick] = useState('');
+  const key = (r: typeof prep.choices[number]) => [r.person, r.code, r.rev, r.until, r.queued].join('/');
+  const row = pick ? prep.choices.find(r => key(r) === pick) : prep.choices[0];
+  const person = (r: { role: string; tab: number }) => T.card.person(named(db?.roles[r.role]?.name, r.role), r.tab);
+  const send = (first: boolean) => {
+    if (!row) return;
+    const { person, code, rev, until, queued } = row;
+    setPick(key(row));
+    actions.selfInspection({ kind: 'selfInspection', op: 'prepare', person, code, rev, until, queued, first });
+  };
+  const status = (order: typeof prep.orders[number]) => (
+    <div data-test="prep-order" data-person={order.person} data-code={order.code} data-complete={!!order.result}>
+      <b>{person(order)} · {order.code}</b>
+      <div className="small">{whenText(start, order.at)} · {order.first ? w.first : w.free}</div>
+      {order.total > 0 && <div className="small">{w.remaining(order.remaining, order.total)}</div>}
+      {order.result ? <>
+        <div className="ok">{w.renewed(whenText(start, order.result.at), dayText(order.result.until))}</div>
+        <div className="small">{w.spent(durText(order.studyTime!), durText(order.result.checkTime))}</div>
+      </> : order.current ? (order.busy ? T.why.taskBusy : T.why.taskOpen)(T.tasks[order.current]) : w.cancelled}
+    </div>
+  );
+  if (!prep.choices.length && !prep.orders.length) return null;
+  return (
+    <section className="inspection-prep" data-test="inspection-prep" aria-label={w.title}>
+      <b>{w.title}</b>
+      {prep.orders.length > 0 && <div role="status">{status(prep.orders[0])}</div>}
+      {prep.orders.length > 1 && <details>
+        <summary>{w.history} · {prep.orders.length - 1}</summary>
+        {prep.orders.slice(1).map(o => <div key={o.task}>{status(o)}</div>)}
+      </details>}
+      {prep.choices.length > 0 && <select aria-label={w.choose} data-test="prep-select" value={row ? key(row) : ''}
+          onChange={e => setPick(e.target.value)}>
+        <option value="" disabled>{w.choose}</option>
+        {prep.choices.map(r => <option key={key(r)} value={key(r)} data-person={r.person} data-code={r.code}>
+          {person(r)} · {r.code}
+        </option>)}
+      </select>}
+      {row && <>
+        <div>
+          <button type="button" className="link" data-test="prep-person"
+            onClick={() => actions.show({ kind: 'person', n: Number(row.person.slice(1)) })}>{w.openPerson}</button>
+          {' · '}{w.valid(dayText(row.until))}
+        </div>
+        <div className="small">{row.doing && <div>{T.why.taskBusy(T.tasks[row.doing])}</div>}
+          {row.waiting ? w.queue(row.count, T.tasks[row.waiting]) : w.empty}
+        </div>
+        <div>{w.time(durText(row.study), durText(prep.check))}</div>
+        <div className="muted small">{row.queued ? w.queued : w.auto(dayText(row.scheduled))} {w.hint}</div>
+        <div className="row">
+          {!row.queued && <button type="button" data-test="prep-free" onClick={() => send(false)}>{w.free}</button>}
+          <button type="button" data-test="prep-first" onClick={() => send(true)}>{w.first}</button>
+        </div>
+      </>}
+    </section>
+  );
+}
+
 export function Inspection({ view, start, actions }: { view: View; start: Start; actions: Actions }) {
   const w = T.inspection;
   const next = view.next;
@@ -188,6 +247,20 @@ export function Inspection({ view, start, actions }: { view: View; start: Start;
           {next.booked !== undefined && <div>{w.booked} · {dateText(momentOf(start, next.booked))}</div>}
         </div> : <p className="muted">{w.nothing}</p>}
       </>}
+      {view.disposal && <p data-test="inspection-disposal">
+        {w.disposal(view.disposal.transfers, view.disposal.occupied, view.disposal.places)}
+      </p>}
+      {view.qa && <div data-test="inspection-qa" data-mode={view.qa.mode}>
+        <b>{T.journal.names.qa} · {T.journal.modes[view.qa.mode]}</b>
+        <div className="small">{w.prep.qa[view.qa.mode]}</div>
+        <button type="button" className="link" data-test="inspection-decisions" onClick={() => {
+          actions.toggleGoals();
+          actions.openJournal(view.qa?.next?.n);
+        }}>
+          {view.qa.next ? w.prep.assess(view.qa.next.id, whenText(start, view.qa.next.due)) : w.prep.journal}
+        </button>
+      </div>}
+      {view.prep && <Preparation prep={view.prep} start={start} actions={actions} />}
       {keys.map(key => view[key].length > 0 ? (
         <details key={key} data-test="inspection-check" data-check={key} data-count={view[key].length}>
           <summary>{w[key]} · {view[key].length}</summary>

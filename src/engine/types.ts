@@ -11,7 +11,7 @@ import type { Ymd } from './core/calendar';
 import type { RngState } from './core/rng';
 
 /** Версия схемы сохранения. Изменился формат — шаг миграции (src/engine/save.ts) и образец в тестах. */
-export const SCHEMA = 57;
+export const SCHEMA = 58;
 
 // ---------------------------------------------------------------- склад
 
@@ -2216,6 +2216,12 @@ export type ChronEntry = { t: number } & (
 export interface StoryState {
   chronicle: ChronEntry[];
   inspections?: SelfInspection[];
+  /** Поручения до визита. task указывает сначала на изучение, затем на проверку знаний. */
+  inspectionStudies?: {
+    at: number; person: string; tab: number; role: Id; code: string; until: number;
+    first: boolean; task: string; jobs: string[]; studyTime?: number;
+    result?: { at: number; until: number; checkTime: number; remaining: number };
+  }[];
   /** Только сверки при передаче в комплект. До схемы 57 склад их не записывал. */
   inspectionStock?: {
     from: number;
@@ -2643,6 +2649,7 @@ export type Refusal =
   | 'letterDone'
   | 'noSkip'
   | 'inspectionHold'
+  | 'inspectionStudyChanged'
   | 'inspectionUnchanged'
   | 'noSelfInspection'
   | 'inspectionUnderway'

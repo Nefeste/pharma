@@ -259,6 +259,33 @@ describe('уполномоченное лицо', () => {
     for (const c of containersByLot(s).get(b.pack!.fg!)!) expect(plan.slot[(s.units[c.unit].where as { id: string }).id].kind).toBe('rejected');
   });
 
+  test('отказ после удержания: пока паллета на стеллаже, вывод в зону отклонённого обязателен', () => {
+    const s = newPlant(bare, { scenario: SC });
+    const b = order(s, N20);
+    live(s, 10, undefined, () => b.status === 'fg');
+    apply(bare, s, { kind: 'release', batch: b.id, decision: 'hold' });
+    live(s, 5, undefined, () => !!b.held && !Object.values(s.tasks).some(t => t.lot === b.pack!.fg));
+    expect(b.held).toBe(true);
+    apply(bare, s, { kind: 'release', batch: b.id, decision: 'reject' });
+    apply(bare, s, { kind: 'advance', seconds: 2 * DAY }, () => b.status !== 'rejected');
+    expect(b.status).toBe('rejected');
+    const move = Object.values(s.tasks).find(t => t.kind === 'move' && t.lot === b.pack!.fg)!;
+    expect(move.toKind).toBe('rejected');
+    expect(check(bare, s)).toEqual([]);
+    const broken = () => check(bare, s).some(x => x.includes(move.unit!) && x.includes('на стеллаже хранения'));
+    move.toKind = 'storage';
+    expect(broken()).toBe(true);
+    move.toKind = 'rejected';
+    move.lot = 'L0';
+    expect(broken()).toBe(true);
+    move.lot = b.pack!.fg;
+    delete s.tasks[move.id];
+    expect(broken()).toBe(true);
+    s.tasks[move.id] = move;
+    live(s, 5, undefined, () => !Object.values(s.tasks).some(t => t.lot === b.pack!.fg));
+    for (const c of containersByLot(s).get(b.pack!.fg!)!) expect(plan.slot[(s.units[c.unit].where as { id: string }).id].kind).toBe('rejected');
+  }, 60_000);
+
   test('решение «держать» без отклонений — извещение «по вашему решению»; «выпустить» из удержания — серия выпущена (Б1г)', () => {
     const s = newPlant(bare, { scenario: SC });
     const b = order(s, N20);

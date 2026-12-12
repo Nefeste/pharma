@@ -85,12 +85,12 @@ export async function c1Part({ browser, port, out, ok, fail, errors, requests, q
 
     // полоса и окно целей
     await page.waitForSelector('[data-test=goals-open]', { timeout: 20_000 });
-    const bar = await text('[data-test=goals-open]');
+    const bar = await page.locator('[data-test=goals-open]').getAttribute('aria-label') ?? '';
     await s.measure('«Цели»', () => page.click('[data-test=goals-open]'), 'goals', undefined, 'input');
     const g = await text('[data-test=goals]');
     const rows = await page.evaluate(() => document.querySelectorAll('[data-test=goal-row]').length);
     await s.shot('Цели сценария');
-    if (!/Цели \d из 3/.test(bar) || rows !== 5 || !/выпустить 12 серий — сейчас 0/.test(g) || !/Конец срока/.test(g)) fail(`цели: «${bar}» — ${rows} строк — «${g}»`);
+    if (!/Цели · \d из 3/.test(bar) || rows !== 5 || !/выпустить 12 серий — сейчас 0/.test(g) || !/Конец срока/.test(g)) fail(`цели: «${bar}» — ${rows} строк — «${g}»`);
     else ok(`цели: «${bar}» · «${g}»`);
     await page.click('[data-test=goals] .close');
 

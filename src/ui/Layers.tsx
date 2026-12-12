@@ -16,6 +16,7 @@ import { type FloorView, type FloorWin, MACHINE_PARTS, ROOM_PHASES, WAIT_WHAT } 
 import type { Thing } from '../sim/views';
 import { assetName, unfitText } from './assets';
 import { db } from './db';
+import { SymbolIcon } from './Symbol';
 import { BuildButton } from './Build';
 import { LossMenu, LossTip } from './Losses';
 import { type Actions, holds, type Hud } from './store';
@@ -32,10 +33,18 @@ export function Layers({ hud, actions }: { hud: Hud; actions: Actions }) {
   return (
     <div className="layers panel" data-test="layers" title={T.floor.hint}>
       <BuildButton hud={hud} actions={actions} can={holds(hud, 'director')} />
+      <div className="lhead">{T.view.walls}</div>
+      <div className="wall-mode" data-test="walls">
+        {(['full', 'cut', 'down'] as const).map(m => (
+          <button key={m} type="button" className={hud.walls === m ? 'on' : ''} onClick={() => actions.setWalls(m)}>
+            {m === 'full' ? T.view.wallsFull : m === 'cut' ? T.view.wallsCut : T.view.wallsDown}
+          </button>
+        ))}
+      </div>
       <div className="lhead">{T.floor.layers}</div>
       {LAYERS.map(l => (
         <button key={l} type="button" className={hud.layer === l ? 'on' : ''} onClick={() => actions.setLayer(l)} data-test={`layer-${l}`}>
-          {T.floor.layer[l]}
+          <SymbolIcon name={l} />{T.floor.layer[l]}
         </button>
       ))}
       {hud.layer === 'bottle' ? (

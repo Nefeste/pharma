@@ -25,7 +25,7 @@ function Finding({ row, start, actions, severity, task }: { row: ObservationView
     <li data-test="inspection-finding" data-source={'id' in row ? row.id : row.ref} data-kind={row.kind}>
       {severity && <strong>{severity} · </strong>}
       {thing ? (
-        <button type="button" className="link" title={row.kind === 'deviations' ? w.capa : undefined} onClick={() => actions.show(thing, row.kind === 'deviations' ? 'capa' : undefined)}>{text}</button>
+        <button type="button" className="link" title={row.kind === 'deviations' ? w.capa : undefined} onClick={e => actions.follow(thing, e.currentTarget, row.kind === 'deviations' ? 'capa' : undefined)}>{text}</button>
       ) : text}
       {task && <div className="small" data-test="inspection-action">{task}</div>}
     </li>

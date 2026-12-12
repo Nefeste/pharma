@@ -143,6 +143,20 @@ async function officialVisit(page, out, ok) {
   await panel.locator('[data-source=D900] [data-test=inspection-action]').waitFor();
   await page.locator('[data-test=inspection-stock]').waitFor();
   await page.screenshot({ path: join(out, 'inspection-report.png') });
+  const finding = panel.locator('[data-source=D900] button').first();
+  await finding.scrollIntoViewIfNeeded();
+  const context = () => page.evaluate(() => {
+    const g = window.__game;
+    return JSON.stringify([g.stage.cam.target.toArray(), g.stage.cam.half, g.selected, g.speed, document.querySelector('[data-test=goals]').scrollTop]);
+  });
+  const originalContext = await context();
+  await finding.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.id === 'card-capa');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('[data-test=card]'));
+  if (!await finding.evaluate(e => e === document.activeElement) || originalContext !== await context()) throw new Error('Потерян контекст заключения');
+  ok('заключение → отклонение → CAPA → Esc вернул фокус, прокрутку, камеру и паузу');
+
   const loadError = await page.evaluate(async () => {
     const g = window.__game;
     const s = JSON.parse(await g.client.save());

@@ -10,11 +10,13 @@ import type { BuildPick } from '../app/buildpick';
 import { db } from './db';
 import type { Actions, Hud } from './store';
 
+import { SymbolIcon } from './Symbol';
+
 /** Кнопка «Стройка» над слоями: место директора — иначе погашена. */
 export function BuildButton({ hud, actions, can }: { hud: Hud; actions: Actions; can: boolean }) {
   return (
     <button type="button" data-test="build" className={hud.build.on ? 'on' : ''} disabled={!can} onClick={actions.toggleBuild} title={can ? `${T.build.title} (B)` : T.build.director}>
-      {T.build.button} (B)
+      <SymbolIcon name="build" />{T.build.button} (B)
     </button>
   );
 }

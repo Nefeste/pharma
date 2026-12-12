@@ -140,16 +140,53 @@
     /* «меньше движения» (src/app/motion.ts): переходы и анимации страницы — мгновенны */
     :root[data-motion='less'] *, :root[data-motion='less'] *::before, :root[data-motion='less'] *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
     button:disabled { opacity: .45; cursor: default; }
-    .top { position: absolute; left: 8px; right: 8px; top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-5); padding: var(--sp-3) var(--sp-5); }
-    .top .clock { font-size: var(--fs-title); font-weight: 600; min-width: 52px; }
-    .top .date { color: var(--muted); min-width: 150px; }
-    .top .group, .debug .group { display: inline-flex; gap: var(--sp-2); align-items: center; }
-    /* кнопки окон (Б12, шаг 2): плотнее — по-русски при 1280 точках «Справочник» уходил за край; не влезли — вторая строка */
-    .top .group.nav { flex-wrap: wrap; }
-    .top .group.nav > button { padding: var(--sp-1) var(--sp-3); }
-    .top .stat b { color: var(--strong); }
-    .top .warn { color: var(--warn); }
-    .top .notice { flex: 1 1 0; min-width: 90px; text-align: right; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Завод в центре. Ступени масштаба оставляют не менее 1280 × 720 в координатах #ui. */
+    .top, .departments, .layers:not(.build), .labp { background: linear-gradient(120deg, var(--window-2), var(--window)); box-shadow: var(--shadow-strong); }
+    .hud-icon { flex: none; pointer-events: none; }
+    .top { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-4) var(--sp-6); font-variant-numeric: tabular-nums; }
+    .top .time-block, .top button, .top .group, .debug .group { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
+    .top .time-block { gap: var(--sp-6); line-height: 1.25; }
+    .top .clock { font-size: var(--fs-display); font-weight: 600; color: var(--strong); letter-spacing: -.025em; }
+    .top .date { font-size: var(--fs-small); }
+    .day-label, .top .balance small { display: block; color: var(--muted); font-size: var(--fs-caption); }
+    .day-label strong, .top .warn, .top .reason { color: var(--warn); }
+    .top .group button, .top .balance { height: 36px; min-width: 34px; justify-content: center; padding: 0 var(--sp-3); }
+    .top .group button:not(.on):not(:hover), .top .balance:not(.on):not(:hover) { background: var(--wash); border-color: transparent; }
+    .top .group button[data-test=pause].on { color: var(--on-accent); background: var(--warn); border-color: var(--warn); }
+    .top .balance { font-weight: 600; gap: var(--sp-4); text-align: right; }
+    .top .balance:not(.on) .hud-icon { color: var(--ok-text); }
+    .top .balance.on small { color: inherit; }
+    .top .balance small.bad { color: var(--bad-text); }
+    .top .bulletin { flex: 1; min-width: 0; padding: 0 var(--sp-6); border-left: 1px solid var(--line); display: grid; align-content: center; }
+    .top .bulletin > * { min-width: 0; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+    .top .notice { color: var(--muted); }
+    .notice-list summary { display: flex; align-items: center; color: var(--muted); cursor: pointer; gap: var(--sp-2); }
+    .notice-list[open] summary, .notice-list summary:hover { color: var(--accent-hover); }
+    .notice-list > .panel { position: absolute; top: 100%; right: 8px; margin-top: var(--sp-2); width: 450px; max-height: calc(100vh / var(--ui-k, 1) - 144px); overflow-y: auto; z-index: 10; padding: var(--sp-6); background: var(--window); }
+    .notice-list .panel > div { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-4); padding-top: var(--sp-3); margin-top: var(--sp-3); border-top: 1px solid var(--line); }
+    .notice-list .panel button.link { white-space: normal; justify-content: start; color: var(--accent-hover); }
+    .top .notice.link { display: block; text-align: left; color: var(--accent-hover); }
+    .departments { position: absolute; right: 12px; top: calc(var(--top-h) + 12px); width: 192px; display: flex; flex-direction: column; padding: var(--sp-3); border-radius: var(--r-l); border: 1px solid var(--line); }
+    .departments button, .layers:not(.build) > button { display: flex; gap: var(--sp-5); align-items: center; text-align: left; padding: 0 var(--sp-4); height: 35px; }
+    .departments button { height: clamp(34px, calc(5.4vh / var(--ui-k, 1) - 4px), 43px); position: relative; }
+    .departments button:not(.on):not(:hover), .layers:not(.build) > button:not(.on):not(:hover) { background: transparent; border-color: transparent; }
+    .departments button:not(.on) .hud-icon, .layers:not(.build) > button:not(.on) .hud-icon { color: var(--muted); }
+    .departments button.primary-post:not(.on) .hud-icon, .departments button[data-id=seats]:not(.on), .departments button[data-id=seats]:not(.on) .hud-icon { color: var(--accent-hover); }
+    .departments button.primary-post { font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
+    .departments button:is([data-id=morning],[data-id=stock],[data-id=kpi]) { margin-top: var(--sp-5); }
+    .departments button:is([data-id=morning],[data-id=stock],[data-id=kpi])::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; border-top: 1px solid var(--line); }
+    .dept-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dept-count { margin-left: auto; font-size: var(--fs-small); font-weight: 600; padding: 0 var(--sp-2); color: var(--on-accent); background: var(--warn); border-radius: var(--r-s); }
+    [data-id=goals]:not(.on) .dept-count { color: var(--ok-text); background: var(--wash); }
+    .departments.compact { z-index: 7; width: auto; padding: var(--sp-2); }
+    .compact button { padding: 0 var(--sp-3); }
+    .compact .dept-name, .compact .dept-count, .dept-tip { display: none; }
+    .compact button:is(:hover,:focus-visible) .dept-tip { display: block; position: absolute; right: 44px; white-space: nowrap; padding: var(--sp-3) var(--sp-5); background: var(--window); color: var(--strong); border-radius: var(--r-m); border: 1px solid var(--line); box-shadow: var(--shadow); }
+    .wall-mode { display: flex; gap: var(--sp-1); }
+    .wall-mode button { flex: 1; padding: var(--sp-2); font-size: var(--fs-small); }
+    .layers:not(.build) .lhead { padding: var(--sp-4) var(--sp-4) var(--sp-1); border-top: 1px solid var(--line); margin-top: var(--sp-2); }
+    .layers:not(.build) { box-sizing: border-box; left: 12px; top: calc(var(--top-h) + 12px); width: 196px; padding: var(--sp-3); max-height: calc(100% - var(--top-h) - 24px); overflow-y: auto; }
+    .layers:not(.build) > button { flex: none; }
     .label { color: var(--muted); margin: 0 var(--sp-1) 0 var(--sp-4); }
     .muted { color: var(--muted); }
     .debug { position: absolute; right: 8px; bottom: 10px; padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); max-width: 420px; }
@@ -218,7 +255,7 @@
     .sheet .sd.over { border-color: var(--warn); }
     .sheet .sd.rest { color: var(--muted); }
     /* панель склада (3б) — справа под полосой */
-    .stock { position: absolute; right: 8px; top: calc(var(--top-h, 48px) + 8px); width: fit-content; min-width: min(760px, calc(100% - 16px)); max-width: min(calc(100% - 16px), max(760px, calc(100% - 440px))); max-height: calc(100% - var(--top-h, 48px) - 72px); overflow: auto; padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }
+    .stock { position: absolute; right: 68px; top: calc(var(--top-h, 48px) + 12px); width: fit-content; min-width: min(760px, calc(100% - 16px)); max-width: min(calc(100% - 16px), max(760px, calc(100% - 500px))); max-height: calc(100% - var(--top-h, 48px) - 72px); overflow: auto; padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }
     .phead { display: flex; align-items: baseline; gap: var(--sp-5); font-size: var(--fs-title); }
     .phead .muted { font-size: var(--fs-small); }
     .filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
@@ -253,11 +290,41 @@
     .cashsum dt { color: var(--muted); font-size: var(--fs-caption); }
     .cashsum dd { margin: 0; font-size: var(--fs-figure); font-weight: 600; text-align: left; }
     /* лаборатория (3г): строки партий и их испытаний; карта X–Rm */
-    .labp table.grid tbody tr { cursor: default; }
-    .labp tr.lot td { border-top: 1px solid var(--line); }
-    .labp tr.test td { border-bottom: none; padding-top: 1px; padding-bottom: 1px; }
-    .labp td.sub { padding-left: var(--sp-8); color: var(--muted); }
-    .rush { color: var(--warn); }
+    /* Очередь лаборатории и раскрытая проба. Вкладке контрольных карт нужна ширина графика. */
+    .labp.lab-queue { box-sizing: border-box; width: 526px; min-width: 0; max-height: calc(100% - var(--top-h) - 24px); overflow-y: auto; gap: var(--sp-5); padding: var(--sp-6); }
+    .labp > .phead { align-items: center; }
+    .labp > .phead .hud-icon { color: var(--accent-hover); }
+    #lab-title { font-size: var(--fs-window); }
+    .lab-queue > .phead .muted { display: none; }
+    .lab-queue > .filters { padding: var(--sp-2); background: var(--sunken); border-radius: var(--r-l); }
+    .lab-queue > .filters button { flex: 1; font-weight: 500; }
+    .samples, .sample-body, .sample-tests { display: grid; gap: var(--sp-3); }
+    .queue-head { display: grid; gap: var(--sp-1); font-size: var(--fs-small); color: var(--muted); margin: var(--sp-1) var(--sp-2) var(--sp-2); }
+    .queue-head b { font-size: var(--fs-body); color: var(--text); }
+    .memo-info, .movement { padding: var(--sp-4) var(--sp-5); background: var(--accent-wash-1); border-left: 3px solid var(--accent); }
+    .movement { color: var(--ok-text); border-left-color: var(--ok); }
+    .sample { border: 1px solid var(--line); background: var(--wash); border-radius: var(--r-l); }
+    .sample.expanded { border-color: var(--accent); background: var(--accent-wash-1); }
+    .sample-head { width: 100%; text-align: left; background: transparent; border-color: transparent; display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); }
+    .sample-head .rank { display: grid; place-items: center; width: 32px; height: 32px; font-size: var(--fs-title); font-weight: 600; background: var(--sunken); color: var(--accent-hover); border-radius: var(--r-m); }
+    .sample-id { margin-right: auto; display: grid; }
+    .sample-id span, .sample-tests { font-size: var(--fs-small); }
+    .sample-id span { color: var(--muted); }
+    .sample-id b { font-size: var(--fs-title); }
+    .expanded .sample-head .hud-icon { transform: rotate(180deg); }
+    .sample-body { padding: 0 var(--sp-6) var(--sp-5); }
+    .sample-body .waiting { color: var(--warn); }
+    .sample-test { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+    .sample-test > :nth-child(3) { grid-column: 1 / -1; }
+    .sample-test .verified { color: var(--ok-text); }
+    .sample-actions { margin-top: var(--sp-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); }
+    .sample-actions button { display: inline-flex; align-items: center; gap: var(--sp-2); }
+    .sample-actions button:last-child { margin-left: auto; }
+    .sample-actions .raise { color: var(--accent-hover); border-color: var(--accent); font-weight: 600; }
+    .expanded .sample-actions button.raise { background: var(--accent); color: var(--on-accent); }
+    .sample-actions button.is-rushed { opacity: 1; color: var(--ok-text); }
+    .lab-tools { color: var(--muted); font-size: var(--fs-small); padding: var(--sp-2); }
+    .lab-tools summary { cursor: pointer; color: var(--text); }
     .chartsum { font-size: var(--fs-small); }
     svg.chart { background: var(--sunken); border-radius: var(--r-m); }
     svg.chart line { stroke-width: 1; }
@@ -423,9 +490,8 @@
     .gamemenu > .take { align-self: flex-start; }
     .saves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .saves li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--wash); }
-    .goals { position: absolute; right: 8px; top: calc(var(--top-h, 48px) + 8px); width: min(440px, calc(100% - 16px)); max-height: calc(100% - var(--top-h, 48px) - 24px); overflow: auto; padding: var(--sp-4) var(--sp-6) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); z-index: 5; background: var(--window); box-shadow: var(--shadow-over); }
+    .goals { position: absolute; right: 68px; top: calc(var(--top-h, 48px) + 12px); width: min(440px, calc(100% - 16px)); max-height: calc(100% - var(--top-h, 48px) - 24px); overflow: auto; padding: var(--sp-4) var(--sp-6) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); z-index: 5; background: var(--window); box-shadow: var(--shadow-over); }
     .goals ul { margin: 0; padding-left: var(--sp-7); }
-    .goalbtn { white-space: nowrap; }
     .goals li.ok { color: var(--ok); }
     .goals .take { align-self: flex-start; }
     .inspection-prep { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-3) 0; border-block: 1px solid var(--line); }
@@ -448,8 +514,6 @@
     .chronicle .crows li { line-height: 1.4; }
     .chronicle .cyear { display: flex; flex-direction: column; gap: var(--sp-1); }
     .chronicle button.link, .morning button.link { background: none; border: 0; padding: 0; color: inherit; text-align: left; text-decoration: underline dotted; cursor: pointer; }
-    .goalbtn.new { font-weight: 600; }
-    .seatbtn { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* доска расследования (часть 4б) — большое окно во всю ширину под полосой, как расписание: три столбца и решение снизу */
     .inv { position: absolute; left: 8px; right: 8px; top: calc(var(--top-h, 48px) + 8px); max-height: calc(100% - var(--top-h, 48px) - 24px); overflow: auto; padding: var(--sp-4) var(--sp-6) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-2); background: var(--window); }
     .icols { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(320px, 1.7fr) minmax(220px, 1fr); gap: var(--sp-7); }

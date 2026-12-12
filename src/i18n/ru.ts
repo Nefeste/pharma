@@ -66,6 +66,8 @@ export const ru = {
     when: (d: number, m: number, hhmm: string) => `${String(d).padStart(2, '0')}.${String(m).padStart(2, '0')} ${hhmm}`,
   },
   top: {
+    recent: 'Последние извещения',
+    departments: 'Отделы завода',
     day: (n: number) => `Сутки ${n}`,
     pause: 'Пауза',
     speed: (k: number) => `×${k}`,
@@ -1023,6 +1025,16 @@ export const ru = {
   },
   /** панель лаборатории (3г): очередь проб и контрольная карта средней массы таблеток */
   lab: {
+    batch: (id: string) => `Серия ${id}`,
+    sample: (id: string) => `Проба ${id}`,
+    locate: 'К партии',
+    queueOrder: 'Порядок выдачи задач',
+    outside: 'Без очереди выдачи',
+    impact: 'Приоритет меняет порядок выдачи задач. Начатая работа продолжится.',
+    moved: (name: string, from: number, to: number) => `${name} · место ${from} → ${to}`,
+    same: 'Приоритет повышен. Порядок выдачи задач не изменился.',
+    later: 'Позже рассмотрят',
+    keep: 'Оставить порядок',
     button: 'Лаборатория',
     hint: 'Очередь проб и контрольные карты: масса таблеток, растворение',
     title: 'Лаборатория',

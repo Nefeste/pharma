@@ -70,6 +70,7 @@ export interface Hud {
   ffTo: 'morning' | 'event';
   /** на сколько игровых минут расчёт отстаёт */
   lag: number;
+  pauseReason?: string;
   /**
    * извещения; `stop` — на нём мир встал (автопауза, Б2а); `go` — куда ведёт щелчок: вещь, окно или доска расследования
    */
@@ -103,7 +104,7 @@ export interface Hud {
   /** выбранная вещь и её карточка (3б) */
   selected?: Thing;
   card?: CardView;
-  cardFocus?: { section: 'capa' };
+  cardFocus?: { section: 'capa' | 'title' };
   /** планёрка (3в): открыта ли, на какие сутки, вид */
   morning: { open: boolean; day?: number; view?: MorningView };
   /** эта игра (обёртка): мгновение завода и время окна (`performance.now`, мс) в начале — для итога игры на планёрке */
@@ -115,7 +116,7 @@ export interface Hud {
   /** касса верхней полосы */
   top?: TopView;
   /** панель лаборатории (3г): открыта ли, вкладка; очередь и контрольная карта средней массы */
-  lab: { open: boolean; tab: 'queue' | 'chart'; view?: LabView; chart?: ChartView; of?: { test: Id; product?: Id } };
+  lab: { loadId?: number; open: boolean; tab: 'queue' | 'chart'; view?: LabView; chart?: ChartView; of?: { test: Id; product?: Id } };
   /** «Сейчас» (Б1б): открыта ли панель; вид — и при закрытой, пока открыта карточка или игрок смотрит работу */
   now: { open: boolean; view?: NowView };
   /**
@@ -376,6 +377,7 @@ export interface Actions {
   showUnit(n: number): void;
   /** камера — к вещи (паллета, машина, оборудование, фура во дворе), вещь — выбрана */
   show(t: Thing, focus?: 'capa'): void;
+  follow(t: Thing, from: HTMLElement, focus?: 'capa'): void;
   /** планёрка: открыть последнюю; закрыть — и включить скорость, что была до паузы планёрки */
   openMorning(): void;
   closeMorning(resume: boolean): void;

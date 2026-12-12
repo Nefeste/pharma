@@ -27,7 +27,27 @@ export async function c5Part({ browser, port, out, ok, fail, errors, requests, q
     ok('«Инспекция»: пятый сценарий, письмо ООК и сводка с датой и четырьмя проверками');
     await panel.locator('[data-test=inspection-next] button').waitFor();
     await selfInspection(page, out, ok);
+    await panel.locator('[data-test=inspection-qa][data-mode=advise] [data-test=inspection-decisions]').click();
+    const journal = page.locator('[data-test=journal]');
+    const qa = journal.locator('[data-test=journal-modes] [data-head=qa]');
+    await qa.locator('[data-mode=auto]').click();
+    await journal.locator('[data-head=qa][data-mode=auto]').waitFor();
+    await journal.locator('.close').click();
+    await page.locator('[data-test=goals-open]').click();
+    await panel.locator('[data-test=inspection-qa][data-mode=auto]').waitFor();
+    ok('из сводки в режимы отделов, передача оценки отклонений начальнику ООК');
+    const prep = panel.locator('[data-test=inspection-prep]');
+    const option = prep.locator('option[data-person=E5][data-code="TM-0001"]');
+    await prep.locator('select').selectOption(await option.getAttribute('value'));
+    await prep.locator('[data-test=prep-free]').waitFor();
+    await prep.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(out, 'inspection-choice.png') });
+    await prep.locator('[data-test=prep-first]').click();
+    const order = prep.locator('[data-test=prep-order][data-person=E5][data-code="TM-0001"]');
+    await order.waitFor();
     await officialVisit(page, out, ok);
+    await prep.locator('[data-test=prep-order][data-person=E5][data-complete=true]').waitFor();
+    ok('поручение об обучении из сводки, проверка знаний и новый срок допуска');
   } catch (e) {
     fail(`«Инспекция»: ${e instanceof Error ? e.message : String(e)}`);
   } finally {

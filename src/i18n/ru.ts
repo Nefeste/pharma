@@ -299,6 +299,7 @@ export const ru = {
     /** причина отказа — словами, если она есть (`Refusal`) */
     why: {
       inspectionHold: 'выпуск приостановлен до повторной проверки',
+      inspectionStudyChanged: 'запись обучения изменилась, проверьте очередь и срок допуска',
       inspectionUnchanged: 'новых данных для повторной проверки нет',
       noSelfInspection: 'активного обхода нет',
       inspectionUnderway: 'сначала завершите или прервите текущий обход',
@@ -1687,6 +1688,32 @@ export const ru = {
     count: (met: number, all: number) => `${groupRu(met)} из ${groupRu(all)}`,
   },
   inspection: {
+    prep: {
+      title: 'Допуски до визита',
+      qa: {
+        auto: 'Руководитель сам назначает оценку отклонений и записывает решения в журнал.',
+        advise: 'Руководитель предлагает оценку отклонений. Если не ответить, открытые отклонения после срока попадут в заключение.',
+        manual: 'Вы назначаете оценку отклонений. Руководитель не предлагает решений.',
+      },
+      journal: 'Открыть журнал и режимы отделов',
+      assess: (id: string, due: string) => `Рассмотреть предложение по ${id} · срок — ${due}`,
+      remaining: (n: number, total: number) => `В работе или ожидании из исходной очереди — ${groupRu(n)} из ${groupRu(total)}.`,
+      choose: 'Выбрать сотрудника и документ',
+      openPerson: 'Карточка сотрудника',
+      valid: (date: string) => `допуск до ${date} включительно`,
+      queue: (count: number, task: string) => `В очереди по должности — ${groupRu(count)}. Первая работа — «${task}».`,
+      empty: 'В очереди по этой должности пока нет других работ.',
+      time: (study: string, check: string) => `На изучение нужно ${study}, на проверку знаний — ${check}.`,
+      auto: (date: string) => `Без распоряжения руководитель поставит обучение в очередь ${date}.`,
+      queued: 'Обучение уже в очереди.',
+      hint: 'С приоритетом сотрудник сначала закончит текущую работу. Другим заданиям, возможно, придётся подождать.',
+      free: 'В свободное время',
+      first: 'Дать приоритет',
+      history: 'Предыдущие поручения',
+      cancelled: 'Задача снята. Нового допуска нет.',
+      renewed: (date: string, until: string) => `Проверено ${date}. Допуск действует по ${until}.`,
+      spent: (study: string, check: string) => `С учётом пути сотрудник был занят ${study}, проверяющий — ${check}.`,
+    },
     plan: 'План исправлений',
     due: 'Срок повторной проверки',
     overdue: 'Срок истёк',
@@ -1710,6 +1737,8 @@ export const ru = {
     stock: (n: number, count: number) => `Склад · сверено единиц тары — ${groupRu(n)}, расхождений — ${groupRu(count)}`,
     mixup: (batch: string, container: string, expected: string, actual: string) =>
       `Серия ${batch}, тара ${container}. В резерве партия ${expected}, передана ${actual}.`,
+    disposal: (n: number, used: number, total: number) =>
+      `Паллет к перемещению в зону отклонённого — ${groupRu(n)}. Занято мест — ${groupRu(used)} из ${groupRu(total)}.`,
     visitTitle: 'Инспекция',
     phase: { begin: 'Инспекторы прибыли', finish: 'Получено заключение инспекции', repeat: 'Повторная проверка завершена' },
     next: 'Ближайший срок техслужбы',

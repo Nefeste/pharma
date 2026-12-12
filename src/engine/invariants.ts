@@ -65,7 +65,7 @@ export function check(db: ContentDb, s: PlantState): string[] {
     }
   }
   // паллета — одной партии; ярлык — по её статусу; до решения — не дальше карантина; на стеллаже хранения — только
-  // разрешённое (или заблокированное после разрешения)
+  // разрешённое или заблокированное, кроме перемещения ранее удержанной ГП при смене решения УЛ
   const kits = new Set(Object.values(s.batches).flatMap(b => [b.kitUnit, b.pack?.kitUnit].filter((u): u is string => u !== undefined)));
   for (const u of Object.values(s.units)) {
     const lots = new Set(u.items.map(c => s.containers[c]?.lot));
@@ -97,7 +97,17 @@ export function check(db: ContentDb, s: PlantState): string[] {
     if (UNDECIDED.has(lot.status) && !BEFORE_DECISION.has(kind)) bad.push(`паллета ${u.id}: партия ${lot.id} (${lot.status}) уже в «${kind}»`);
     // в зоне отклонённого — только отклонённое (Б1з)
     if (kind === 'rejected' && lot.status !== 'rejected') bad.push(`паллета ${u.id}: партия ${lot.id} (${lot.status}) в зоне отклонённого`);
-    if (kind === 'storage' && lot.status !== 'released' && lot.status !== 'blocked') bad.push(`паллета ${u.id}: партия ${lot.id} (${lot.status}) на стеллаже хранения`);
+    if (kind === 'storage' && lot.status !== 'released' && lot.status !== 'blocked') {
+      // Удержанная ГП лежит на стеллаже. Ярлык меняется сразу, а для вывоза может понадобиться
+      // дождаться места в зоне отклонённого. Задание должно относиться именно к этой паллете.
+      const slot = u.where.id;
+      const b = lot.batch && s.batches[lot.batch];
+      const moving = lot.status === 'rejected' && b && b.status === 'rejected' && b.pack?.fg === lot.id &&
+        Object.values(s.tasks).some(t => t.kind === 'move' && t.unit === u.id && t.lot === lot.id &&
+          t.from.kind === 'slot' && t.from.id === slot && t.toKind === 'rejected' &&
+          (t.state === 'open' ? s.open.includes(t.id) : t.to && plan.slot[t.to]?.kind === 'rejected'));
+      if (!moving) bad.push(`паллета ${u.id}: партия ${lot.id} (${lot.status}) на стеллаже хранения`);
+    }
   }
   for (const tr of Object.values(s.trucks)) {
     for (const uid of tr.units) {

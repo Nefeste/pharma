@@ -947,6 +947,7 @@ export const en: Strings = {
     comp: (sum: string) => ` · pay for unused leave ${sum}`,
   },
   lab: {
+    departed: (code: string) => `Lot ${code} is no longer in the laboratory queue.`,
     batch: (id: string) => `Batch ${id}`,
     sample: (id: string) => `Sample ${id}`,
     locate: 'Locate lot',
@@ -1453,6 +1454,17 @@ export const en: Strings = {
     batchNone: 'no number',
   },
   letters: {
+    start: 'Start time',
+    arrival: 'Expected at the gate',
+    here: 'Truck arrived',
+    truck: 'Truck',
+    orderCard: 'Order',
+    deviation: 'Deviation',
+    archive: 'Other letters',
+    all: 'All',
+    pending: 'Open',
+    unread: 'Unread',
+    filtered: 'No matching letters',
     quoted: (name: string) => name,
     title: 'Letters',
     button: 'Letters',
@@ -1501,7 +1513,7 @@ export const en: Strings = {
     } as Record<string, string>,
     body: {
       'c1.truck': (f: LetterWords) =>
-        `Hello. I was the chief technologist of this plant; I am retired now, and I will write to you for the first weeks. Let us start at the gate: a truck of ${f.supplier} brings ${f.material}, ${f.qty}. The storekeeper checks it at the dock first and only then unloads it. ${f.here ? 'Press “Show” — the truck’s card tells how it goes.' : `The truck will be at the gate by ${f.eta}: start the clock — when it arrives, “Show” appears here, and the truck’s card tells how it goes.`} The letter ends when the truck is unloaded.`,
+        `Hello. I used to be the chief technologist here. I’ll write to you during your first few weeks. Let’s start with receiving. The storekeeper checks the truck at the dock before unloading.${f.finished ? '' : f.here ? ' Press “Show” to see how receiving is going.' : ' Start the clock. The “Show” button will appear here when the truck arrives.'}`,
       'c1.quarantine': (f: LetterWords) =>
         `Unloaded: ${f.material}, lot ${f.lot}, now in quarantine. Until the lab samples and tests it, it does not go into production. QC takes the sample. From this letter the warehouse is yours: its head will advise, you decide.`,
       'c1.release': (f: LetterWords) =>
@@ -1546,6 +1558,9 @@ export const en: Strings = {
     } as Record<string, (f: LetterWords) => string>,
   },
   campaign: {
+    primary: 'Main goals',
+    ongoing: 'In progress',
+    achieved: 'Condition met',
     title: 'Campaign',
     question: 'Where shall we start',
     start: 'Start',

@@ -25,6 +25,10 @@ export async function c1Part({ browser, port, out, ok, fail, errors, requests, q
     });
   });
   const text = sel => page.evaluate(q => document.querySelector(q)?.innerText.replace(/\s*\n\s*/g, ' · ') ?? '', sel);
+  const backToLetter = async () => {
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.dataset.test === 'letter-show' && window.__game.speed === 0);
+  };
   try {
     // экран «Кампания»: сценарий 1 — первым
     await page.waitForSelector('[data-test=campaign]', { timeout: 20_000 });
@@ -55,8 +59,11 @@ export async function c1Part({ browser, port, out, ok, fail, errors, requests, q
     else ok(`письмо о фуре: «${l1.slice(0, 160)}…»`);
     // фура ещё в пути: письмо называет час и не зовёт «Показать», которой пока нет
     const early = await page.evaluate(() => !!document.querySelector('[data-test=letter-show]'));
-    if (early || !/будет у ворот к 07:20/.test(l1) || /Нажмите «Показать»/.test(l1)) fail(`письмо о фуре до её прихода: «Показать» — ${early}, «${l1}»`);
+    if (early || !/Ожидаем у ворот · 07:20/.test(l1) || !/Запустите время/.test(l1) || /Нажмите «Показать»/.test(l1)) fail(`письмо о фуре до её прихода: «Показать» — ${early}, «${l1}»`);
     else ok('письмо о фуре до её прихода: час прихода, «запустите время», «Показать» нет');
+    await page.locator('[data-test=letter-start]').press('Enter');
+    await page.waitForFunction(() => window.__game.speed === 1);
+    await page.evaluate(() => window.__game.actions.setSpeed(0));
     // окна (по игре владельца 20.11.2026): цели поверх писем; щелчок по письмам — они наверху; за заголовок — тащатся;
     // закрыли и открыли — на том же месте
     await page.evaluate(() => window.__game.actions.toggleGoals());
@@ -92,6 +99,8 @@ export async function c1Part({ browser, port, out, ok, fail, errors, requests, q
     await s.shot('Цели сценария');
     if (!/Цели · \d из 3/.test(bar) || rows !== 5 || !/выпустить 12 серий — сейчас 0/.test(g) || !/Конец срока/.test(g)) fail(`цели: «${bar}» — ${rows} строк — «${g}»`);
     else ok(`цели: «${bar}» · «${g}»`);
+    if (await page.locator('[data-goal=released] progress').getAttribute('max') !== '12'
+        || await page.locator('[data-goal=cash] progress, [data-goal=lateDevs] progress, [data-goal=otif] progress').count()) fail('цели: неверные шкалы');
     await page.click('[data-test=goals] .close');
 
     // первый час — фура поставщика у рампы (фура сценария, 07:20)
@@ -113,6 +122,10 @@ export async function c1Part({ browser, port, out, ok, fail, errors, requests, q
     const show = await page.evaluate(() => !!document.querySelector('[data-test=letter-show]'));
     if (!show || !/Нажмите «Показать»/.test(l2)) fail(`письмо о фуре у рампы: «Показать» — ${show}, «${l2}»`);
     else ok('письмо о фуре у рампы: «Показать» есть, текст зовёт нажать');
+    await page.click('[data-test=letter-show]');
+    await page.waitForFunction(() => window.__game.selected?.kind === 'truck' && document.activeElement?.id === 'card-title');
+    await backToLetter();
+    ok('из письма — к фуре и обратно на паузе');
     await page.evaluate(() => window.__game.store.get().letters.open && window.__game.actions.toggleLetters());
 
     // первый день по письмам: каждое письмо наставника останавливает мир; дальше — с той же скоростью
@@ -145,6 +158,19 @@ export async function c1Part({ browser, port, out, ok, fail, errors, requests, q
       await s.shot('Письмо о карантине');
       if (r !== 'done' || !(await opened('let.c1.quarantine')) || !/Карантин и проба/.test(t) || !/партия/.test(t)) fail(`карантин: письмо о фуре — ${r}, «${t}»`);
       else ok(`фура разгружена — письмо о карантине, мир встал: «${t.slice(0, 120)}…»`);
+      await page.evaluate(() => window.__game.actions.setLabTab('chart'));
+      await page.locator('[data-test=letter-show]').press('Enter');
+      const sample = page.locator('[data-addressed=true] [data-test=lab-sample][aria-expanded=true]');
+      await sample.waitFor();
+      if (!await sample.evaluate(b => b === document.activeElement && b.closest('section').dataset.lot ===
+        window.__game.store.get().letters.view.rows.find(x => x.id === 'let.c1.quarantine').go.target.lot)) fail('фокус не на пробе из письма');
+      await page.screenshot({ path: join(out, 'letter-lab.png'), animations: 'disabled' });
+      await backToLetter();
+      await page.click('[data-test=letter-filter][data-filter=pending]');
+      if (await page.locator('[data-test=letter-log] [data-letter="let.c1.truck"]').count()) fail('в открытых письмах осталась фура');
+      await page.click('[data-test=letter-filter][data-filter=all]');
+      await page.waitForSelector('[data-test=letter-log] [data-letter="let.c1.truck"]');
+      ok('проба партии из письма, возврат к письму и отбор по состоянию');
     }
     if (!(await letter('let.c1.release'))) fail('письма о выпуске серии нет');
     else {
@@ -154,7 +180,7 @@ export async function c1Part({ browser, port, out, ok, fail, errors, requests, q
       await s.shot('Досье серии из письма');
       if (!/Серия на выпуске/.test(t) || !/09:\d\d/.test(clock)) fail(`выпуск: ${clock} — «${t}»`);
       else ok(`в ${clock} — письмо о выпуске серии, «Показать» открыло досье`);
-      await page.evaluate(() => window.__game.actions.closeDossier());
+      await backToLetter();
     }
     if (!(await letter('let.c1.ship'))) fail('письма об отгрузке нет');
     else ok(`серия выпущена — письмо об отгрузке, ${await s.clock()}`);
@@ -176,6 +202,30 @@ export async function c1Part({ browser, port, out, ok, fail, errors, requests, q
       if (!next || how !== 'skip') fail(`«Пропустить»: письмо о планёрке — ${how}, следующее — ${next}`);
       else ok('«Пропустить» — письмо о планёрке пропущено, пришло письмо о партии');
     }
+    await page.evaluate(() => {
+      const a = window.__game.actions;
+      a.setLang('en');
+      a.setContrast(true);
+      if (!window.__game.store.get().goals.open) a.toggleGoals();
+    });
+    await page.waitForSelector('[data-test=goals] [data-goal=released] progress');
+    await page.waitForSelector('[data-test=letter]');
+    if (!await page.evaluate(() => document.documentElement.lang === 'en' &&
+        [...document.querySelectorAll('.letters, .goals')].every(p => p.scrollWidth <= p.clientWidth))) fail('английский: появилась горизонтальная прокрутка');
+    await page.screenshot({ path: join(out, 'letter-en.png'), animations: 'disabled' });
+    if (await page.locator('[data-goal=released] progress').getAttribute('value') !== '1') fail('отгрузка: шкала выпуска не обновилась');
+    await page.click('[data-test=goals] .close');
+    await page.click('[data-test=letter-log] [data-letter="let.c1.quarantine"]');
+    const archive = page.locator('[data-test=letter][data-letter="let.c1.quarantine"]');
+    const code = await archive.locator('[data-test=letter-facts] span').first().innerText();
+    await archive.locator('[data-test=letter-show]').click();
+    const departed = page.locator('[data-test=lab-departed]');
+    await departed.waitFor();
+    if (!(await departed.innerText()).includes(code.split(' · ')[0]) || !await departed.evaluate(e => e === document.activeElement)) {
+      fail('партия ушла из очереди: не показан её код или потерян фокус');
+    }
+    await backToLetter();
+    ok('архив: партия уже ушла из очереди, её номер виден, фокус вернулся к письму');
   } catch (e) {
     fail(`сценарий 1: ${e instanceof Error ? e.message : String(e)}`);
   }

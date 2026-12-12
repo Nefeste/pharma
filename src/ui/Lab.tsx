@@ -34,7 +34,16 @@ function lotName(r: LabLotRow) {
 }
 
 function Queue({ rows, hud, actions, act }: { rows: LabLotRow[]; hud: Hud; actions: Actions; act: Act }) {
-  const [expanded, setExpanded] = useState<string>();
+  const target = hud.lab.target;
+  const [expanded, setExpanded] = useState(target?.lot);
+  const queue = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!target) return;
+    setExpanded(target.lot);
+    const row = queue.current?.querySelector<HTMLElement>('[data-addressed=true] .sample-head, [data-test=lab-departed]');
+    row?.scrollIntoView({ block: 'nearest' });
+    row?.focus({ preventScroll: true });
+  }, [target]);
   const [before, setBefore] = useState<{ at: number; lot: string; rows: LabLotRow[] }>();
   const { start } = hud;
   const paused = !hud.ff && hud.speed === 0;
@@ -58,9 +67,11 @@ function Queue({ rows, hud, actions, act }: { rows: LabLotRow[]; hud: Hud; actio
       else if (r.rank > from) moves.push(T.lab.later + ' · ' + line);
     }
   }
-  if (!rows.length) return <div className="muted empty">{T.lab.empty}</div>;
+  if (!rows.length && !target) return <div className="muted empty">{T.lab.empty}</div>;
   return (
-    <div className="samples" data-test="lab-queue">
+    <div className="samples" data-test="lab-queue" ref={queue}>
+      {target && !rows.some(r => r.lot === target.lot) &&
+        <div className="memo-info" tabIndex={-1} data-test="lab-departed">{T.lab.departed(T.lotCode(...target.code))}</div>}
       <div className="queue-head"><b>{T.lab.queueOrder}</b><span>{T.lab.impact}</span></div>
       {!act.mine && <div className="memo-info">{act.title}</div>}
       {raised && <div ref={change} tabIndex={-1} className="movement" role="status" data-test="lab-moved">
@@ -71,7 +82,7 @@ function Queue({ rows, hud, actions, act }: { rows: LabLotRow[]; hud: Hud; actio
         const task = r.pending ?? r.now ?? r.tests.find(t => t.now)?.now;
         const code = T.lotCode(...r.code);
         return (
-          <section className={open ? 'sample expanded' : 'sample'} key={r.lot} data-test="lab-row" data-lot={r.lot} data-rank={r.rank}>
+          <section className={open ? 'sample expanded' : 'sample'} key={r.lot} data-test="lab-row" data-lot={r.lot} data-addressed={target?.lot === r.lot} data-rank={r.rank}>
             <button type="button" className="sample-head" data-test="lab-sample" aria-expanded={open}
               onClick={() => setExpanded(open ? undefined : r.lot)}>
               <span className="rank" title={r.rank ? T.lab.queueOrder : T.lab.outside}>{r.rank ?? '—'}</span>
@@ -220,7 +231,7 @@ function Chart({ v, start }: { v: ChartView; start: Ymd }) {
 export function Lab({ hud, actions }: { hud: Hud; actions: Actions }) {
   const { tab, view, chart } = hud.lab;
   const close = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => { close.current?.focus({ preventScroll: true }); }, []);
+  useLayoutEffect(() => { if (!hud.lab.target) close.current?.focus({ preventScroll: true }); }, [hud.lab.target]);
   return (
     <div className={tab === 'queue' ? 'stock panel labp lab-queue' : 'stock panel labp'} id="lab" role="dialog" aria-labelledby="lab-title" data-test="lab">
       <div className="phead">

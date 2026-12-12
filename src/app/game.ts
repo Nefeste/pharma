@@ -396,7 +396,7 @@ export class Game {
       const lab = this.store.get().lab;
       this.store.set({
         pauseReason: undefined, selected: undefined, card: undefined, cardFocus: undefined,
-        lab: { ...lab, loadId: (lab.loadId ?? 0) + 1, view: undefined, chart: undefined },
+        lab: { ...lab, target: undefined, loadId: (lab.loadId ?? 0) + 1, view: undefined, chart: undefined },
       });
     }
     // перевозки — по прежним местам паллет окна, до того как срез их перепишет; места нового плана — другие: срез стройки
@@ -1494,6 +1494,7 @@ export class Game {
     toggleGoals: () => {
       const g = this.store.get().goals;
       this.store.set({ goals: { ...g, open: !g.open }, ...(!g.open ? this.rightClosed('goals') : {}) });
+      if (g.open) document.querySelector<HTMLButtonElement>('.departments [data-id=goals]')?.focus({ preventScroll: true });
       if (this.scenario.inspection) this.sendViews();
       this.seenLetters();
     },
@@ -1501,6 +1502,7 @@ export class Game {
     toggleLetters: () => {
       const l = this.store.get().letters;
       this.store.set({ letters: { ...l, open: !l.open } });
+      if (l.open) document.querySelector<HTMLButtonElement>('.departments [data-id=letters]')?.focus({ preventScroll: true });
       // открыли — письмо сверху (или то, что было открыто) прочитано
       const id = l.at ?? l.view?.rows[0]?.id;
       if (!l.open && id) this.actions.readLetter(id);
@@ -1514,7 +1516,15 @@ export class Game {
       // «Показать» (Б9): как щелчок по извещению — вещь, панель или досье серии
       if ('thing' in go) this.actions.show(go.thing);
       else if ('dossier' in go) this.actions.openDossier(go.dossier);
-      else if (go.panel === 'goals') {
+      else if (go.panel === 'lab' && go.target) {
+        const lab = this.store.get().lab;
+        this.store.set({
+          ...this.rightClosed('lab'),
+          lab: { ...lab, open: true, tab: 'queue', target: go.target, view: lab.open && lab.tab === 'queue' ? lab.view : undefined },
+        });
+        this.sendViews();
+        this.seenLetters();
+      } else if (go.panel === 'goals') {
         if (!this.store.get().goals.open) this.actions.toggleGoals();
       } else this.actions.go({ panel: go.panel });
     },
@@ -1618,7 +1628,7 @@ export class Game {
     },
     toggleLab: () => {
       const l = this.store.get().lab;
-      this.store.set({ lab: { ...l, open: !l.open }, ...this.rightClosed('lab') });
+      this.store.set({ lab: { ...l, target: undefined, open: !l.open }, ...this.rightClosed('lab') });
       if (l.open) document.querySelector<HTMLButtonElement>('.departments [data-id=lab]')?.focus({ preventScroll: true });
       this.sendViews();
       this.seenLetters();
@@ -1665,7 +1675,7 @@ export class Game {
       if (this.watching) this.actions.setSpeed(this.watching.resume);
     },
     setLabTab: tab => {
-      this.store.set({ lab: { ...this.store.get().lab, tab } });
+      this.store.set({ lab: { ...this.store.get().lab, target: undefined, tab } });
       this.sendViews();
     },
     setLabChart: (test, product) => {
@@ -1859,7 +1869,7 @@ export class Game {
       const panel = from.closest('[role=dialog]');
       const scroll = panel?.scrollTop;
       this.actions.show(t, focus);
-      if (t.kind === 'unit') this.store.set({ cardFocus: { section: 'title' } });
+      if (!focus) this.store.set({ cardFocus: { section: 'title' } });
       this.backToRow = () => {
         if (!panel?.isConnected) return;
         this.applyView(origin);
@@ -2373,8 +2383,8 @@ export class Game {
         else if (h.journal.open) this.actions.toggleJournal();
         else if (h.chronicle.open) this.actions.toggleChronicle();
         else if (h.stock.open) this.actions.toggleStock();
-        else if (h.letters.open) this.actions.toggleLetters();
         else if (h.goals.open) this.actions.toggleGoals();
+        else if (h.letters.open) this.actions.toggleLetters();
         // закрывать больше нечего — окно «Настройки» (Б13), как меню паузы в играх
         else this.actions.toggleSettings();
       } else this.mouse.keys.add(k);

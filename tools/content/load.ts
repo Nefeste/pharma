@@ -1115,12 +1115,22 @@ function convert(raw: Raw, errors: string[]): Omit<ContentDb, 'hash'> {
     const warmAt = new Date(Date.UTC(sy, sm - 1, sd) - s.warm * 86_400_000);
     const [y, m, d] = [warmAt.getUTCFullYear(), warmAt.getUTCMonth() + 1, warmAt.getUTCDate()];
     // цели (Б9): проценты — доли 1/10 000, рубли — копейки; срок — от старта игрока
+    const inspectionGoals = ['inspectionClosed', 'inspectionCritical', 'warehouseMixups'];
+    if (s.inspection) {
+      need(!s.firstDelivery && s.days === undefined, `${where}: срок инспекции определяет заключение`);
+      need(s.goals.length === inspectionGoals.length && inspectionGoals.every(k => s.goals.some(g => g.kind === k)),
+        `${where}: нужны три цели инспекции`);
+    }
     for (const g of s.goals) {
+      if (inspectionGoals.includes(g.kind)) {
+        const main = g.kind === 'inspectionClosed';
+        need(s.inspection && !g.from && !!g.top === !main && g.v === (main ? 1 : 0), `${where}: неверная цель инспекции ${g.kind}`);
+      }
       if (g.kind === 'otif' || g.kind === 'capsuleOee') need(g.v >= 0 && g.v <= 100, `${where}: цель ${g.kind} — от 0 до 100 %`);
       if (g.kind === 'capsuleOee') need(s.firstDelivery && g.top, `${where}: capsuleOee — цель «на отлично» при первом договоре`);
     }
     const goalDays = s.days ?? s.firstDelivery?.days;
-    need(s.goals.length === 0 || goalDays !== undefined, `${where}: у целей нет срока`);
+    need(s.goals.length === 0 || goalDays !== undefined || s.inspection, `${where}: у целей нет срока`);
     for (const o of s.orders) if (o.at) need(s.warm > 0 || Number(o.at.slice(0, 2)) >= s.start.hour, `${where}: фура сценария в ${o.at} — раньше старта`);
     // цель с даты (Б9, шаг 3): дата — в сроке сценария; секунды — от начала партии, как часы завода
     const t0 = daysFromCivil({ y, m, d });

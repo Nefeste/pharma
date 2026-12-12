@@ -62,6 +62,7 @@ function toEnd(s: ReturnType<typeof newPlant>, seed = 0): DirectorRun {
   let minCash = s.cash.balance;
   while (s.t < to) {
     apply(db, s, { kind: 'advance', seconds: Math.min(DAY, to - s.t) });
+    if (db.scenarios[scenario].inspection) to = goalSpan(db, s).to ?? to;
     if (contract) {
       if (qualification === undefined && Object.values(s.assets).some(a => a.type === 'eq.encapsulator' && !a.path && a.recs.some(r => r.work === 'qual'))) qualification = day(s.t);
       minCash = Math.min(minCash, s.cash.balance);
@@ -93,7 +94,7 @@ if (import.meta.main) {
   const seeds = Number(arg('seeds') ?? 20);
   const first = Number(arg('seed-start') ?? 1);
   const carry = process.argv.includes('--carry');
-  const bounded = (sc: Scenario | undefined) => sc?.days !== undefined || sc?.firstDelivery !== undefined;
+  const bounded = (sc: Scenario | undefined) => sc?.days !== undefined || sc?.firstDelivery !== undefined || sc?.inspection !== undefined;
   const list = arg('scenario') ? [arg('scenario')!] : Object.values(db.scenarios)
     .filter(x => x.campaign !== undefined && bounded(x) && (!carry || bounded(nextScenario(db, x.id))))
     .map(x => x.id);

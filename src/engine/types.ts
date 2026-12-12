@@ -11,7 +11,7 @@ import type { Ymd } from './core/calendar';
 import type { RngState } from './core/rng';
 
 /** Версия схемы сохранения. Изменился формат — шаг миграции (src/engine/save.ts) и образец в тестах. */
-export const SCHEMA = 56;
+export const SCHEMA = 57;
 
 // ---------------------------------------------------------------- склад
 
@@ -2216,6 +2216,13 @@ export type ChronEntry = { t: number } & (
 export interface StoryState {
   chronicle: ChronEntry[];
   inspections?: SelfInspection[];
+  /** Только сверки при передаче в комплект. До схемы 57 склад их не записывал. */
+  inspectionStock?: {
+    from: number;
+    complete: boolean;
+    checked: number;
+    mixups: { at: number; batch: string; container: string; expected: string; actual: string }[];
+  };
   /** переход кампании (Б9, шаг 4): из каких сценариев завод пришёл, по порядку, и мгновение последнего перехода */
   campaign?: { from: Id[]; at: number };
 }

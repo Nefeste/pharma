@@ -9,4 +9,7 @@ seed: 20310616
 seats: [director, quality, supply]
 firstDelivery: null
 inspection: { months: 6 }
-goals: []
+goals:
+  - { kind: inspectionClosed, v: 1 }
+  - { kind: inspectionCritical, v: 0, top: true }
+  - { kind: warehouseMixups, v: 0, top: true }

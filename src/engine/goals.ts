@@ -6,6 +6,8 @@ import type { ContentDb, Goal } from '../content/types';
 import { type CapsuleOee, capsuleOee } from './capsule-oee';
 import { DAY, HOUR } from './core/calendar';
 import { decidedAt, kpiPick, sincePeriod } from './kpi';
+import { inspectionAt, VISIT_DURATION } from './inspection';
+import { inspectionPlan } from './inspection-result';
 import { scnZero } from './carry';
 import { sameDev } from './devclass';
 import { deliveryCompletedAt, deliveryDeadline, firstDeliveryOf } from './first-delivery';
@@ -16,6 +18,11 @@ export function goalSpan(db: ContentDb, s: PlantState): { from: number; to?: num
   const sc = db.scenarios[s.scenario];
   // сутки сценария — от его даты (Б9, шаг 4): у завода из прежнего сценария кампании она позже первой даты завода
   const from = scnZero(db, s) + sc.start.hour * HOUR + sc.warm;
+  if (sc.inspection) {
+    const { end, deadline } = inspectionPlan(db, s);
+    const finish = s.inspectionVisit?.finish ?? Math.max(s.t, inspectionAt(db, s)!) + VISIT_DURATION;
+    return { from, to: end?.at ?? deadline ?? finish };
+  }
   const delivery = sc.firstDelivery ? firstDeliveryOf(s) : undefined;
   if (delivery) return { from, to: deliveryCompletedAt(s, delivery) ?? deliveryDeadline(delivery) };
   return sc.days !== undefined ? { from, to: from + sc.days } : { from };
@@ -51,6 +58,16 @@ export function goalValue(db: ContentDb, s: PlantState, g: Goal): number | undef
       return noRepeat(s, from, until);
     case 'capsuleOee':
       return measuredCapsuleOee(db, s, from, until)?.oee;
+    case 'inspectionClosed': {
+      const { end } = inspectionPlan(db, s);
+      return end ? Number(end.reason === 'clean') : undefined;
+    }
+    case 'inspectionCritical':
+      return s.inspectionVisit?.reports.length ? inspectionPlan(db, s).critical : undefined;
+    case 'warehouseMixups': {
+      const log = s.story.inspectionStock;
+      return log?.complete && log.from === from && log.checked ? log.mixups.length : undefined;
+    }
     case 'firstDelivery': {
       const c = firstDeliveryOf(s);
       const order = c?.delivery.order;
@@ -107,6 +124,7 @@ export function missDays(s: PlantState, from: number, until: number): number {
 
 /** Выполнена ли цель: «не меньше» у серий, доли и кассы, «не больше» у отклонений с прошедшим сроком. */
 export function goalMet(g: Goal, v: number | undefined): boolean {
+  if (g.kind === 'inspectionCritical' || g.kind === 'warehouseMixups') return v !== undefined && v <= g.v;
   const most = g.kind === 'lateDevs' || g.kind === 'missDays';
   if (v === undefined) return most;
   return most ? v <= g.v : v >= g.v;
@@ -123,6 +141,7 @@ export interface GoalProgress {
 export function goalsNow(db: ContentDb, s: PlantState): { goals: GoalProgress[]; ended: boolean } {
   const sc = db.scenarios[s.scenario];
   const { to } = goalSpan(db, s);
+  const topEligible = !sc.inspection || inspectionPlan(db, s).end?.reason === 'clean';
   const goals: Goal[] = sc.firstDelivery ? [...sc.goals, { kind: 'firstDelivery', v: firstDeliveryOf(s)?.delivery.cases ?? sc.firstDelivery.cases }] : sc.goals;
   return {
     goals: goals.map(goal => {
@@ -132,7 +151,8 @@ export function goalsNow(db: ContentDb, s: PlantState): { goals: GoalProgress[];
         return { goal, ...(capsule ? { capsule, v: capsule.oee } : {}), met: goalMet(goal, capsule?.oee) };
       }
       const v = goalValue(db, s, goal);
-      return { goal, ...(v !== undefined ? { v } : {}), met: goalMet(goal, v) };
+      const eligible = !goal.top || topEligible;
+      return { goal, ...(v !== undefined ? { v } : {}), met: eligible && goalMet(goal, v) };
     }),
     ended: to !== undefined && s.t >= to,
   };

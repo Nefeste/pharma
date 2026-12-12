@@ -204,9 +204,11 @@ describe('первый договор «Капсул»', () => {
     d.scenarios['scn.c5'] = { ...d.scenarios['scn.c5'], start, warm: 0 };
     const next = apply(d, carried, { kind: 'next' }).find(n => n.kind === 'carried');
     expect(next?.to).toBe('scn.c5');
+    expect(carried.story.inspectionStock).toBeUndefined();
     expect(carried.contracts[record().id]).toEqual(record());
     const between = apply(d, carried, { kind: 'advance', seconds: playerStart(d, carried) - carried.t });
     expect(between.some(n => n.kind === 'scenarioStart')).toBe(true);
+    expect(carried.story.inspectionStock).toEqual({ from: carried.t, complete: true, checked: 0, mixups: [] });
     expect(between.some(n => n.kind === 'scenarioEnd')).toBe(false);
     expect(apply(d, s, { kind: 'advance', seconds: deliveryDeadline(record()) - s.t + HOUR }).some(n => n.kind === 'scenarioEnd')).toBe(false);
     expect(goalsNow(d, fromSave(d, toSave(s)))).toEqual(result);

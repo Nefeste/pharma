@@ -527,12 +527,15 @@ export class Game {
     for (const n of s.notices) if (!stop(n)) this.notice(n, false, of(n));
     for (const n of s.notices) if (stop(n) && n.kind === 'proposal') this.notice(n, true, of(n));
     for (const n of s.notices) if (stop(n) && n.kind !== 'proposal') this.notice(n, true, of(n));
-    if (s.notices.some(n => n.kind === 'morning')) this.morning(sl.t);
+    const inspection = s.notices.some(n => n.kind === 'inspectionUpdate');
+    // После промотки планёрка остаётся доступной с верхней панели, но не перекрывает заключение.
+    if (s.notices.some(n => n.kind === 'morning')) this.morning(sl.t, !inspection);
     // утро — сохранение само: три последних утра; во время промотки — когда она кончится (запись снимка доживает время
     // завода до часов игры, и «До события» прошло бы мимо своего события)
     if (s.notices.some(n => n.kind === 'morning')) this.saveDue = 'auto';
     // конец срока сценария (Б9): окно целей с итогом открывается само
-    if (s.notices.some(n => n.kind === 'scenarioEnd')) this.store.set({ goals: { ...this.store.get().goals, open: true } });
+    if (inspection && !this.store.get().goals.open) this.actions.toggleGoals();
+    else if (s.notices.some(n => n.kind === 'scenarioEnd')) this.store.set({ goals: { ...this.store.get().goals, open: true } });
     else if (this.scenario.firstDelivery && s.notices.some(n => n.kind === 'deliveryDone') && !this.store.get().portfolio.open) this.actions.togglePortfolio();
     // письмо наставника, на котором встал мир (Б9): панель писем открывается сама — на этом письме
     const letter = s.notices.find(n => n.kind === 'letter' && stop(n));
@@ -551,7 +554,7 @@ export class Game {
    * мир на паузу при любой скорости — поток встаёт ровно на 08:00 (геймдизайн, §2). Без автопаузы срез мог уйти дальше
    * 08:00: планёрка — последних 08:00 до среза.
    */
-  private morning(t: number) {
+  private morning(t: number, open: boolean) {
     const at = Math.floor((t - MORNING) / DAY) * DAY + MORNING;
     this.morningSeen = at;
     if (this.ff && this.ffTo === 'morning') {
@@ -559,7 +562,7 @@ export class Game {
       this.speed = 0;
       this.ff = false;
     }
-    this.store.set({ morning: { open: true, day: momentOf(this.store.get().start, at).day } });
+    this.store.set({ morning: { open, day: momentOf(this.store.get().start, at).day } });
     this.sendViews();
     this.hud();
   }
@@ -590,7 +593,7 @@ export class Game {
   /** Ключи извещений, на которых мир встаёт: включённые автопаузы мест игрока (pauses.ts). */
   private stops() {
     const h = this.store.get();
-    return stopKinds(h.pauses.off, h.top?.seats);
+    return [...stopKinds(h.pauses.off, h.top?.seats), 'inspectionUpdate'];
   }
 
   /** Паллеты на местах — когда изменился учёт или то, какие паллеты сейчас везут. */
@@ -641,7 +644,8 @@ export class Game {
       return;
     }
     const text =
-      n.kind === 'morning' ? T.notices.morning(n.day)
+      n.kind === 'inspectionUpdate' ? T.inspection.phase[n.phase]
+      : n.kind === 'morning' ? T.notices.morning(n.day)
       : n.kind === 'ordered' ? T.notices.ordered
       // ускорение и отмена заказа поставщику (Б6д)
       : n.kind === 'poFast' ? T.notices.poFast(whenText(this.store.get().start, n.eta))

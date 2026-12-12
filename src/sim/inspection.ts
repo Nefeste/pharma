@@ -1,7 +1,9 @@
 // Д3. Сводка и журнал самоинспекции для окна. Ссылки разрешаются по текущему плану и номеру записи.
 import type { ContentDb } from '../content/types';
+import { dueWork } from '../engine/assets';
+import { DAY, daysFromCivil } from '../engine/core/calendar';
 import { liveOf } from '../engine/docs';
-import { inspectionAreas, inspectionAt, inspectionEvidence, mayInspect, type Observation } from '../engine/inspection';
+import { inspectionAreas, inspectionAt, inspectionEvidence, inspectionHold, mayInspect, type Observation } from '../engine/inspection';
 import type { PlantState } from '../engine/types';
 import { thingOf } from './places';
 import type { Thing } from './views';
@@ -29,6 +31,25 @@ export function inspectionView(base: ContentDb, s: PlantState, withJournal = fal
   if (at === undefined) return undefined;
   const db = liveOf(base, s.portfolio?.docs);
   const rows = inspectionEvidence(db, s).map(o => observationView(db, s, o));
+  const visit = s.inspectionVisit;
+  const mapFindings = (items: NonNullable<typeof visit>['initial']) =>
+    items.map(f => ({ cls: f.cls, row: observationView(db, s, f.row) }));
+  const official = visit && {
+    started: visit.started, finish: visit.finish, initial: mapFindings(visit.initial),
+    reports: visit.reports.map(r => ({ at: r.at, findings: mapFindings(r.findings) })),
+    hold: inspectionHold(s), waiting: visit.waiting.length, allowed: mayInspect(s),
+  };
+  // Первая будущая дата из известных записей. Прогноз не записывается в замечания.
+  const next = !visit ? Object.values(s.assets).flatMap(a => {
+    const due = !a.path && dueWork(db, a);
+    if (!due || !Number.isFinite(due.until)) return [];
+    const expires = (due.until + 1 - daysFromCivil(s.start)) * DAY;
+    if (expires <= s.t || expires > at) return [];
+    const thing = thingOf(db, s, a.id);
+    if (!thing) return [];
+    return [{ expires, work: due.work, inv: a.inv, type: a.type, family: a.family,
+      booked: a.visit?.at, thing }];
+  }).sort((a, b) => a.expires - b.expires || a.inv - b.inv)[0] : undefined;
   const walk = withJournal ? {
     areas: inspectionAreas(s),
     allowed: mayInspect(s),
@@ -43,7 +64,7 @@ export function inspectionView(base: ContentDb, s: PlantState, withJournal = fal
     })),
   } : undefined;
   return {
-    at,
+    at, official, next,
     training: rows.filter(o => o.kind === 'training'),
     assets: rows.filter(o => o.kind === 'assets'),
     deviations: rows.filter(o => o.kind === 'deviations'),

@@ -25,7 +25,9 @@ export async function c5Part({ browser, port, out, ok, fail, errors, requests, q
     if (!(await panel.locator('[data-test=inspection-date]').innerText()).includes('16 декабря 2031')) throw new Error('Даты письма и сводки различаются');
     await page.waitForFunction(() => window.__game.store.get().letters.view?.rows.some(r => r.id === 'let.c5.start' && r.end?.how === 'done'));
     ok('«Инспекция»: пятый сценарий, письмо ООК и сводка с датой и четырьмя проверками');
+    await panel.locator('[data-test=inspection-next] button').waitFor();
     await selfInspection(page, out, ok);
+    await officialVisit(page, out, ok);
   } catch (e) {
     fail(`«Инспекция»: ${e instanceof Error ? e.message : String(e)}`);
   } finally {
@@ -94,4 +96,43 @@ async function selfInspection(page, out, ok) {
   await restored.locator(`[data-test=inspection-stop][data-area="${area}"][data-checked=true]`).waitFor();
   await restored.locator('[data-test=inspection-stop][data-area=common][data-checked=false]').waitFor();
   ok('самоинспекция: камера на участке, переход из наблюдения к CAPA и прерванный обход после загрузки');
+}
+
+// Для браузерной проверки сокращаем ожидание визита. Длительность и итог считает сам движок.
+async function officialVisit(page, out, ok) {
+  await page.locator('[data-test=goals] .close').click();
+  const error = await page.evaluate(async () => {
+    const g = window.__game;
+    g.actions.setSpeed(0);
+    const s = JSON.parse(await g.client.save());
+    const begin = s.agenda.heap.find(x => x.e.kind === 'inspectionVisit');
+    begin.t = s.t + 1;
+    s.agenda.heap.sort((a, b) => a.t - b.t || a.seq - b.seq);
+    s.deviations.D900.cls = 'critical';
+    const err = await g.client.load(JSON.stringify(s));
+    if (!err) g.client.command({ kind: 'advance', seconds: 1 });
+    return err;
+  });
+  if (error) throw new Error(error);
+  const panel = page.locator('[data-test=inspection-official]');
+  await panel.waitFor();
+  await panel.locator('[data-source=D900] button').waitFor();
+  await page.evaluate(() => window.__game.client.command({ kind: 'advance', seconds: 2 * 86400 }));
+  await panel.locator('[data-test=inspection-verdict][data-hold=true]').waitFor({ timeout: 90_000 });
+  if (await page.locator('[data-test=morning]').isVisible()) throw new Error('Планёрка закрыла заключение');
+  await page.screenshot({ path: join(out, 'inspection-report.png') });
+  const loadError = await page.evaluate(async () => {
+    const g = window.__game;
+    const s = JSON.parse(await g.client.save());
+    s.deviations.D900.status = 'closed';
+    return g.client.load(JSON.stringify(s));
+  });
+  if (loadError) throw new Error(loadError);
+  await page.locator('[data-test="inspection-check"][data-check="deviations"][data-count="0"]').waitFor();
+  await panel.locator('[data-test=inspection-repeat]').click();
+  await panel.locator('[data-test=inspection-verdict][data-hold=false]').waitFor();
+  const before = panel.locator('[data-test=inspection-prior]');
+  await before.locator('summary').click();
+  await before.locator('[data-source=D900] button').waitFor();
+  ok('визит, ограничение выпуска, повторная проверка и прежнее заключение');
 }

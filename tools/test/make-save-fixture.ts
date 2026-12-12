@@ -90,8 +90,8 @@ import { pendingOf } from '../../src/engine/shifts';
 import { SCHEMA } from '../../src/engine/types';
 import { calOf } from '../../src/engine/workdays';
 
-// Схема 55 — между остановками самоинспекции. У осмотренной единицы нет действующей квалификации.
-if ((SCHEMA as number) === 55) {
+// Схемы 55–56 — между остановками самоинспекции. С 56 в очереди есть назначенный визит инспекторов.
+if ((SCHEMA as number) === 55 || (SCHEMA as number) === 56) {
   const s = newPlant(db, { scenario: 'scn.c5' });
   const unit = Object.values(s.assets).find(a => a.family === 'equipment' && a.recs.some(r => r.work === 'qual'))!;
   const area = areaCode(centerCode(unit.place));

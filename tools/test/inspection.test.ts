@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { db } from '../../src/content';
 import { playerStart, carryBlock } from '../../src/engine/carry';
+import { schedule } from '../../src/engine/core/agenda';
 import { DAY, HOUR, momentOf } from '../../src/engine/core/calendar';
 import { apply, newPlant } from '../../src/engine/engine';
 import { deliveryDeadline, firstDeliveryOf } from '../../src/engine/first-delivery';
@@ -118,3 +119,62 @@ test('самоинспекция: меняющийся план не теряе�
   apply(db, s, { kind: 'selfInspection', op: 'visit', id: 2, area });
   expect(s.story.inspections![1]).toMatchObject({ end: { at: s.t }, stops: [{ area, check: { unreachable: true, at: s.t } }] });
 }, 60_000);
+
+test('визит: время из письма, одно событие после загрузки, чистый итог без обхода', async () => {
+  const s = newPlant(db, { scenario: 'scn.c5' });
+  const v = inspectionView(db, s)!;
+  expect(v.next?.expires).toBeGreaterThan(s.t);
+  expect(v.next?.thing).toBeDefined();
+  const events = (plant: typeof s) => plant.agenda.heap.filter(x => x.e.kind === 'inspectionVisit');
+  expect(events(s).map(x => x.t)).toEqual([v.at]);
+  expect(events(fromSave(db, toSave(s)))).toEqual(events(s));
+  expect(events(await readWalk()).map(x => x.t)).toEqual([v.at]);
+  expect(events(newPlant(db, { scenario: 'scn.c4' }))).toEqual([]);
+  // Сокращаем ожидание полугода, сохраняя порядок событий двигателя.
+  schedule(s.agenda, s.t + 1, { kind: 'inspectionVisit', phase: 'begin' });
+  const out = apply(db, s, { kind: 'advance', seconds: 1 });
+  expect(out).toContainEqual({ kind: 'inspectionUpdate', phase: 'begin' });
+  expect(s.inspectionVisit?.initial).toEqual([]);
+  const restored = fromSave(db, toSave(s));
+  apply(db, restored, { kind: 'advance', seconds: 2 * DAY - 1 });
+  expect(restored.inspectionVisit?.reports).toEqual([]);
+  expect(apply(db, restored, { kind: 'advance', seconds: 1 })).toContainEqual({ kind: 'inspectionUpdate', phase: 'finish' });
+  expect(inspectionView(db, restored)?.official).toMatchObject({ hold: false, reports: [{ at: restored.t, findings: [] }] });
+  expect(restored.story.inspections).toBeUndefined();
+}, 90_000);
+
+test('заключение сохраняет доказательства, выпуск возобновляется лишь после повторной проверки', () => {
+  const s = newPlant(db, { scenario: 'scn.c5' });
+  apply(db, s, { kind: 'seat', seats: ['quality'] });
+  s.deviations.D900 = { id: 'D900', kind: 'param', opened: s.t - 100 * DAY, status: 'open', cls: 'critical' };
+  schedule(s.agenda, s.t + 1, { kind: 'inspectionVisit', phase: 'begin' });
+  apply(db, s, { kind: 'advance', seconds: 1 });
+  const initial = structuredClone(s.inspectionVisit!.initial);
+  expect(initial).toContainEqual(expect.objectContaining({ cls: 'critical' }));
+  const visit = fromSave(db, toSave(s));
+  // Отдельно проверяем работу на прежнем сохранении, где день инспекции уже прошёл.
+  const old = newPlant(db, { scenario: 'scn.c5' });
+  old.agenda.heap = old.agenda.heap.filter(x => x.e.kind !== 'inspectionVisit');
+  const time = inspectionView(db, old)!.at + DAY;
+  const late = fromSave(db, toSave({ ...old, schema: 55, t: time }));
+  expect(late.agenda.heap.filter(x => x.e.kind === 'inspectionVisit').map(x => x.t)).toEqual([time]);
+  apply(db, visit, { kind: 'advance', seconds: 2 * DAY });
+  const report = () => inspectionView(db, visit)!.official!;
+  expect(report().hold).toBe(true);
+  expect(report().reports[0].findings).toContainEqual(expect.objectContaining({
+    cls: 'critical', row: expect.objectContaining({ thing: { kind: 'dev', n: 900 } }),
+  }));
+  const repeat = { kind: 'selfInspection', op: 'repeat', report: 1 } as const;
+  expect(apply(db, visit, repeat)).toContainEqual(expect.objectContaining({ why: 'inspectionUnchanged' }));
+  visit.deviations.D900.status = 'closed';
+  expect(report().hold).toBe(true);
+  apply(db, visit, { kind: 'seat', seats: ['supply'] });
+  expect(apply(db, visit, repeat)).toContainEqual(expect.objectContaining({ why: 'notYours' }));
+  apply(db, visit, { kind: 'seat', seats: ['director'] });
+  expect(apply(db, visit, repeat)).toContainEqual({ kind: 'inspectionUpdate', phase: 'repeat' });
+  expect(apply(db, visit, repeat)).toContainEqual(expect.objectContaining({ why: 'inspectionUnchanged' }));
+  expect(report().hold).toBe(false);
+  expect(report().reports).toHaveLength(2);
+  expect(visit.inspectionVisit!.initial).toEqual(initial);
+  expect(inspectionView(db, fromSave(db, toSave(visit)))?.official).toEqual(report());
+}, 90_000);

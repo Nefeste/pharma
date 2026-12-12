@@ -11,7 +11,7 @@ type View = NonNullable<GoalsView['inspection']>;
 type Walk = NonNullable<View['walk']>;
 type Start = Hud['start'];
 
-function Finding({ row, start, actions }: { row: ObservationView; start: Start; actions: Actions }) {
+function Finding({ row, start, actions, severity }: { row: ObservationView; severity?: string; start: Start; actions: Actions }) {
   const w = T.inspection;
   const text = row.kind === 'training'
     ? w.person(named(db?.roles[row.role]?.name, row.role), row.tab, row.docs.join(', '))
@@ -23,6 +23,7 @@ function Finding({ row, start, actions }: { row: ObservationView; start: Start; 
   const thing = row.thing;
   return (
     <li data-test="inspection-finding" data-source={'id' in row ? row.id : row.ref} data-kind={row.kind}>
+      {severity && <strong>{severity} · </strong>}
       {thing ? (
         <button type="button" className="link" title={row.kind === 'deviations' ? w.capa : undefined} onClick={() => actions.show(thing, row.kind === 'deviations' ? 'capa' : undefined)}>{text}</button>
       ) : text}
@@ -118,12 +119,64 @@ function SelfInspection({ walk, start, actions }: { walk: Walk; start: Start; ac
   );
 }
 
+function Visit({ visit, start, actions }: { visit: NonNullable<View['official']>; start: Start; actions: Actions }) {
+  const w = T.inspection;
+  const when = (at: number) => [dateText(momentOf(start, at)), clock(momentOf(start, at).sec)].join(' · ');
+  const latest = visit.reports.at(-1);
+  const list = (rows: typeof visit.initial) => rows.length ? (
+    <ul>{rows.map((f, i) => (
+      <Finding key={i} row={f.row} start={start} actions={actions} severity={T.dev.cls[f.cls]} />
+    ))}</ul>
+  ) : <p className="ok">{w.checked}</p>;
+  return (
+    <section data-test="inspection-official">
+      {!latest ? <>
+        <b>{w.phase.begin} · {when(visit.started)}</b>
+        <p>{w.until} · {when(visit.finish)}</p>
+        {list(visit.initial)}
+      </> : <>
+        <b>{visit.reports.length === 1 ? w.report : w.again} · {when(latest.at)}</b>
+        <p role="status" data-test="inspection-verdict" data-hold={visit.hold}>
+          <strong>{visit.hold ? w.hold : w.clear}</strong>
+          {visit.waiting > 0 && <span> · {w.waitingBatches} — {visit.waiting}</span>}
+        </p>
+        {list(latest.findings)}
+        {latest.findings.length > 0 && (visit.allowed
+          ? <button type="button" className="take" data-test="inspection-repeat"
+              onClick={() => actions.selfInspection({ kind: 'selfInspection', op: 'repeat', report: visit.reports.length })}>{w.action}</button>
+          : <p>{w.repeatHint}</p>)}
+        {visit.reports.slice(0, -1).map((r, i) => (
+          <details key={i} data-test="inspection-prior">
+            <summary>{i === 0 ? w.report : w.again} · {when(r.at)}</summary>
+            {list(r.findings)}
+          </details>
+        ))}
+        <details><summary>{w.initial} · {when(visit.started)}</summary>{list(visit.initial)}</details>
+      </>}
+      <h3>{w.live}</h3>
+    </section>
+  );
+}
+
 export function Inspection({ view, start, actions }: { view: View; start: Start; actions: Actions }) {
   const w = T.inspection;
+  const next = view.next;
   const keys = ['training', 'assets', 'deviations', 'layout'] as const;
   return (
     <section className="pbody" data-test="inspection">
-      <p data-test="inspection-date">{w.date(dateText(momentOf(start, view.at)))}</p>
+      {view.official ? <Visit visit={view.official} start={start} actions={actions} /> : <>
+        <p data-test="inspection-date">{w.date(dateText(momentOf(start, view.at)))}</p>
+        {next ? <div data-test="inspection-next">
+          <b>{w.next}</b>
+          <div>
+            <button type="button" className="link" onClick={() => actions.show(next.thing)}>
+              {T.assets.named(assetClass(next), T.assets.inv(next.inv))} · {workName(next, next.work)}
+            </button>
+          </div>
+          <div>{w.expires} · {dateText(momentOf(start, next.expires))}</div>
+          {next.booked !== undefined && <div>{w.booked} · {dateText(momentOf(start, next.booked))}</div>}
+        </div> : <p className="muted">{w.nothing}</p>}
+      </>}
       {keys.map(key => view[key].length > 0 ? (
         <details key={key} data-test="inspection-check" data-check={key} data-count={view[key].length}>
           <summary>{w[key]} · {view[key].length}</summary>

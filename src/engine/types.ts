@@ -4,14 +4,14 @@
 import type { Attr, Dept, DevClass, FcMethod, HeadId, Id, IncidentRoot, Letter, LetterSeen, OvertimeMode, Plant, SeatId, TaskKind, ZoneKind } from '../content/types';
 import type { Agenda } from './core/agenda';
 import type { EquipOp } from './equip';
-import type { SelfInspection, SelfInspectionCommand } from './inspection';
+import type { InspectionVisit, SelfInspection, SelfInspectionCommand } from './inspection';
 import type { Point } from './plant';
 import type { BuildError, BuildOp } from './site/edit';
 import type { Ymd } from './core/calendar';
 import type { RngState } from './core/rng';
 
 /** Версия схемы сохранения. Изменился формат — шаг миграции (src/engine/save.ts) и образец в тестах. */
-export const SCHEMA = 55;
+export const SCHEMA = 56;
 
 // ---------------------------------------------------------------- склад
 
@@ -1075,6 +1075,7 @@ export type PlantEvent =
   | { kind: 'scenarioEnd' }
   /** старт игрока в следующем сценарии кампании (Б9, шаг 4): после межсезонья — его письма */
   | { kind: 'scenarioStart' }
+  | { kind: 'inspectionVisit'; phase: 'begin' | 'finish' }
   | { kind: 'inspectionArrival'; id: number; area: string; room?: string }
   /** письмо сценария в свой день и час (Б9) */
   | { kind: 'letter'; id: Id }
@@ -2321,6 +2322,7 @@ export interface PlantState {
   /** найм (Б4в; с Б10 — группой): вакансии, кандидаты, принятые до первого дня, бывшие */
   hiring: HiringState;
   /** хроника завода (Б10) */
+  inspectionVisit?: InspectionVisit;
   story: StoryState;
   /** графики отпусков по годам (Б4г): черновик или утверждён; части — у людей */
   leave: Record<number, LeaveYear>;
@@ -2633,6 +2635,8 @@ export type Refusal =
   | 'noLetter'
   | 'letterDone'
   | 'noSkip'
+  | 'inspectionHold'
+  | 'inspectionUnchanged'
   | 'noSelfInspection'
   | 'inspectionUnderway'
   | 'inspectionArea'
@@ -2897,6 +2901,7 @@ export type Notice =
   /** срок сценария прошёл (Б9): итог целей — src/engine/goals.ts */
   /** пришло письмо сценария (Б9) */
   | { kind: 'letter'; id: Id; from: Letter['from'] }
+  | { kind: 'inspectionUpdate'; phase: 'begin' | 'finish' | 'repeat' }
   | { kind: 'inspectionWalk'; path: Point[]; seconds: number }
   | { kind: 'deliveryReady'; order: string }
   | { kind: 'deliveryDone'; order: string }

@@ -202,7 +202,7 @@ function book(db: ContentDb, s: PlantState, today: number, who: Who) {
 }
 
 /** Работа актива, чья запись кончится раньше, и её последний день; записи нет — с минус бесконечности; работ нет — нет. */
-function dueWork(db: ContentDb, a: Asset): { work: Work; until: number } | undefined {
+export function dueWork(db: ContentDb, a: Asset): { work: Work; until: number } | undefined {
   const cls = classOf(db, a);
   let due: { work: Work; until: number } | undefined;
   for (const work of WORKS) {

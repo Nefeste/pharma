@@ -4,6 +4,7 @@ import { WORKS, valid } from './assets';
 import { playerStart } from './carry';
 import { schedule } from './core/agenda';
 import { addMonths, DAY, daysFromCivil, momentOf, workdayOnOrAfter } from './core/calendar';
+import { inspectionPlan } from './inspection-result';
 import { dueOf } from './devclass';
 import { accessOf, fieldTo, route } from './nav';
 import { classOf, placesOf, roomAt } from './places';
@@ -16,6 +17,7 @@ import { WALK } from './staff';
 import type { AssetFamily, Notice, PlantEvent, PlantState, Refusal } from './types';
 import { calOf } from './workdays';
 
+export const VISIT_DURATION = 2 * DAY;
 export const INSPECTION_COMMON = 'common';
 
 type Layout = Extract<SiteError, { code: 'washDoors' | 'oneAirlock' | 'amenity' | 'rejectedShared' }>;
@@ -121,10 +123,12 @@ export function selfInspectionCommand(db: ContentDb, s: PlantState, cmd: SelfIns
   if (!mayInspect(s)) return refuse('notYours', 'quality');
   if (cmd.op === 'repeat') {
     const visit = s.inspectionVisit;
+    const ended = !!inspectionPlan(db, s).end;
     if (!visit || !visit.reports.length || cmd.report !== visit.reports.length || !repeatInspection(db, s, visit)) {
       return refuse('inspectionUnchanged');
     }
     notices.push({ kind: 'inspectionUpdate', phase: 'repeat' });
+    if (!ended) scheduleResult(db, s, notices);
     return undefined;
   }
   const journal = s.story.inspections;
@@ -187,9 +191,25 @@ export interface InspectionVisit {
 
 export function scheduleInspection(db: ContentDb, s: PlantState) {
   const at = inspectionAt(db, s);
-  if (at === undefined || s.inspectionVisit || s.t < playerStart(db, s)) return;
+  if (at === undefined) return;
+  const from = playerStart(db, s);
+  if (s.t < from) return;
+  s.story.inspectionStock ??= { from, complete: s.t === from, checked: 0, mixups: [] };
+  if (s.inspectionVisit) {
+    // Загрузка схемы 56 с уже выданным заключением. Прошлое событие заново не объявляем.
+    scheduleResult(db, s);
+    return;
+  }
   if (!s.agenda.heap.some(x => x.e.kind === 'inspectionVisit')) {
     schedule(s.agenda, Math.max(at, s.t), { kind: 'inspectionVisit', phase: 'begin' });
+  }
+}
+
+function scheduleResult(db: ContentDb, s: PlantState, notices?: Notice[]) {
+  const { end, deadline } = inspectionPlan(db, s);
+  if (end) notices?.push({ kind: 'scenarioEnd' });
+  else if (deadline !== undefined && !s.agenda.heap.some(x => x.t === deadline && x.e.kind === 'scenarioEnd')) {
+    schedule(s.agenda, deadline, { kind: 'scenarioEnd' });
   }
 }
 
@@ -213,7 +233,7 @@ export function inspectionEvent(db: ContentDb, s: PlantState, phase: 'begin' | '
   const visit = s.inspectionVisit;
   if (phase === 'begin') {
     if (visit) return;
-    const finish = s.t + 2 * DAY;
+    const finish = s.t + VISIT_DURATION;
     s.inspectionVisit = { started: s.t, finish, initial: findings(db, s), reports: [], waiting: [] };
     schedule(s.agenda, finish, { kind: 'inspectionVisit', phase: 'finish' });
   } else {
@@ -221,6 +241,7 @@ export function inspectionEvent(db: ContentDb, s: PlantState, phase: 'begin' | '
     visit.reports.push({ at: s.t, findings: findings(db, s, visit.initial) });
   }
   notices.push({ kind: 'inspectionUpdate', phase });
+  if (phase === 'finish') scheduleResult(db, s, notices);
 }
 
 export function inspectionHold(s: PlantState): boolean {

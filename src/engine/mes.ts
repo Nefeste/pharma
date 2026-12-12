@@ -4,6 +4,7 @@
 // line.ts). Стадия с узлами под износом (1е) останавливается на отказе узла и продолжается после ремонта (maint.ts). Стадия
 // начинается только на пригодном оборудовании и с пригодными приборами своих МОК (Б3в, assets.ts).
 // Задачи раздаёт раздатчик (tasks.ts); здесь — когда их заводить и что они делают, когда кончаются.
+import { checkKitLot } from './inspection-result';
 import { habitParams } from './chronic';
 import { ATTRS, type Attr, type CauseDriver, type ContentDb, type Id, type PartType, type Plant, type RecipeStage } from '../content/types';
 import { stageUnfit, unfit } from './assets';
@@ -871,8 +872,9 @@ export function mesDone(db: ContentDb, s: PlantState, t: Task, notices: Notice[]
       const h = holderOf(b);
       const u = s.units[t.unit!];
       const kit = s.units[h.kitUnit!];
-      const mine = new Set(h.kit.map(k => k.container));
+      const mine = new Map(h.kit.map(k => [k.container, k.lot]));
       for (const cid of u.items.filter(c => mine.has(c))) {
+        checkKitLot(db, s, b.id, cid, mine.get(cid)!);
         s.containers[cid].unit = kit.id;
         kit.items.push(cid);
       }

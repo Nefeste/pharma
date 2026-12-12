@@ -17,7 +17,7 @@ export function Goals({ hud, actions }: { hud: Hud; actions: Actions }) {
       .filter(g => !!g.goal.top === top)
       .map((g, i) => {
         const value = goalValueText(g.goal, g.v);
-        const progress = g.goal.kind === 'capsuleOee' && g.v === undefined ? value : v.ended ? T.campaign.end(value) : T.campaign.now(value);
+        const progress = (g.goal.kind === 'capsuleOee' || !!v.inspection) && g.v === undefined ? value : v.ended ? T.campaign.end(value) : T.campaign.now(value);
         return (
           <li key={`${top}-${i}`} className={g.met ? 'ok' : ''} data-test="goal-row" data-goal={g.goal.kind} data-met={g.met ? '1' : '0'}>
             {g.met ? '✓ ' : ''}
@@ -37,7 +37,7 @@ export function Goals({ hud, actions }: { hud: Hud; actions: Actions }) {
     <div className="goals panel" role="dialog" aria-labelledby="goals-title" data-test="goals">
       <div className="phead">
         <b id="goals-title">{v.inspection?.official ? T.inspection.visitTitle : v.inspection && !v.ended ? T.inspection.title : v.ended ? T.campaign.result : T.campaign.goals}</b>
-        <span className="muted">{v.ended ? delivery?.met ? T.project.delivery.status.done : T.campaign.ended : deadline !== undefined ? T.campaign.left(dateText(momentOf(hud.start, deadline))) : ''}</span>
+        <span className="muted">{v.ended ? v.inspection ? T.campaign.result : delivery?.met ? T.project.delivery.status.done : T.campaign.ended : deadline !== undefined ? T.campaign.left(dateText(momentOf(hud.start, deadline))) : ''}</span>
         <button type="button" className="close" onClick={() => actions.toggleGoals()} title={T.card.closeHint}>
           ✕
         </button>

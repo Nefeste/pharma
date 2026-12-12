@@ -3,6 +3,7 @@ import type { ContentDb } from '../content/types';
 import { dueWork } from '../engine/assets';
 import { DAY, daysFromCivil } from '../engine/core/calendar';
 import { liveOf } from '../engine/docs';
+import { inspectionPlan } from '../engine/inspection-result';
 import { inspectionAreas, inspectionAt, inspectionEvidence, inspectionHold, mayInspect, type Observation } from '../engine/inspection';
 import type { PlantState } from '../engine/types';
 import { thingOf } from './places';
@@ -34,7 +35,13 @@ export function inspectionView(base: ContentDb, s: PlantState, withJournal = fal
   const visit = s.inspectionVisit;
   const mapFindings = (items: NonNullable<typeof visit>['initial']) =>
     items.map(f => ({ cls: f.cls, row: observationView(db, s, f.row) }));
+  const plan = inspectionPlan(db, s);
   const official = visit && {
+    end: plan.end,
+    critical: plan.critical,
+    actions: plan.actions.map(f => ({
+      row: observationView(db, s, f.row), cls: f.cls, due: f.due, late: f.due <= s.t,
+    })),
     started: visit.started, finish: visit.finish, initial: mapFindings(visit.initial),
     reports: visit.reports.map(r => ({ at: r.at, findings: mapFindings(r.findings) })),
     hold: inspectionHold(s), waiting: visit.waiting.length, allowed: mayInspect(s),
@@ -64,7 +71,7 @@ export function inspectionView(base: ContentDb, s: PlantState, withJournal = fal
     })),
   } : undefined;
   return {
-    at, official, next,
+    at, official, next, stock: s.story.inspectionStock,
     training: rows.filter(o => o.kind === 'training'),
     assets: rows.filter(o => o.kind === 'assets'),
     deviations: rows.filter(o => o.kind === 'deviations'),

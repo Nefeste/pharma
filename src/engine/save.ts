@@ -646,6 +646,11 @@ const STEPS: Record<number, (raw: Raw, db: ContentDb) => Raw> = {
     scheduleInspection(db, raw as unknown as PlantState);
     return raw;
   },
+  // 56 → 57. До загрузки не было сверок тары. Срок плана выводится из сохранённых заключений.
+  56: (raw, db) => {
+    scheduleInspection(db, raw as unknown as PlantState);
+    return raw;
+  },
   // 52 → 53 (Б10): найм — одной группой `hiring`; хроника пуста — до этой версии записей не было
   52: raw => {
     // группа — на месте прежних полей: порядок ключей тот же, что у нового завода

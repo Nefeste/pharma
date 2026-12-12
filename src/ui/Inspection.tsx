@@ -11,7 +11,7 @@ type View = NonNullable<GoalsView['inspection']>;
 type Walk = NonNullable<View['walk']>;
 type Start = Hud['start'];
 
-function Finding({ row, start, actions, severity }: { row: ObservationView; severity?: string; start: Start; actions: Actions }) {
+function Finding({ row, start, actions, severity, task }: { row: ObservationView; task?: string; severity?: string; start: Start; actions: Actions }) {
   const w = T.inspection;
   const text = row.kind === 'training'
     ? w.person(named(db?.roles[row.role]?.name, row.role), row.tab, row.docs.join(', '))
@@ -27,6 +27,7 @@ function Finding({ row, start, actions, severity }: { row: ObservationView; seve
       {thing ? (
         <button type="button" className="link" title={row.kind === 'deviations' ? w.capa : undefined} onClick={() => actions.show(thing, row.kind === 'deviations' ? 'capa' : undefined)}>{text}</button>
       ) : text}
+      {task && <div className="small" data-test="inspection-action">{task}</div>}
     </li>
   );
 }
@@ -140,7 +141,17 @@ function Visit({ visit, start, actions }: { visit: NonNullable<View['official']>
           <strong>{visit.hold ? w.hold : w.clear}</strong>
           {visit.waiting > 0 && <span> · {w.waitingBatches} — {visit.waiting}</span>}
         </p>
-        {list(latest.findings)}
+        {visit.end && <p data-test="inspection-outcome" data-result={visit.end.reason}>
+          <strong>{w.outcome[visit.end.reason]}</strong> · {when(visit.end.at)}
+        </p>}
+        {visit.actions.length > 0 ? <>
+          <b>{w.plan}</b>
+          <ol>{visit.actions.map((f, i) => (
+            <Finding key={i} row={f.row} start={start} actions={actions} severity={T.dev.cls[f.cls]}
+              task={[w.task[f.row.kind], f.late ? w.overdue : w.due, when(f.due)].join(' · ')} />
+          ))}</ol>
+          {!visit.end && visit.critical > 0 && <p>{w.warning}</p>}
+        </> : <p className="ok">{w.checked}</p>}
         {latest.findings.length > 0 && (visit.allowed
           ? <button type="button" className="take" data-test="inspection-repeat"
               onClick={() => actions.selfInspection({ kind: 'selfInspection', op: 'repeat', report: visit.reports.length })}>{w.action}</button>
@@ -183,6 +194,13 @@ export function Inspection({ view, start, actions }: { view: View; start: Start;
           <Findings rows={view[key]} start={start} actions={actions} />
         </details>
       ) : <p key={key} className="muted" data-test="inspection-check" data-check={key} data-count="0">{w[key]} · 0</p>)}
+      {view.stock && <details data-test="inspection-stock">
+        <summary>{w.stock(view.stock.checked, view.stock.mixups.length)}</summary>
+        {!view.stock.complete ? <p>{w.incomplete}</p> : !view.stock.checked ? <p>{w.noData}</p> : null}
+        {view.stock.mixups.length > 0 && <ul>{view.stock.mixups.map((m, i) => (
+          <li key={i}>{dateText(momentOf(start, m.at))} · {w.mixup(m.batch, m.container, m.expected, m.actual)}</li>
+        ))}</ul>}
+      </details>}
       {view.walk ? <SelfInspection walk={view.walk} start={start} actions={actions} /> : null}
     </section>
   );

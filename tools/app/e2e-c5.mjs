@@ -120,6 +120,8 @@ async function officialVisit(page, out, ok) {
   await page.evaluate(() => window.__game.client.command({ kind: 'advance', seconds: 2 * 86400 }));
   await panel.locator('[data-test=inspection-verdict][data-hold=true]').waitFor({ timeout: 90_000 });
   if (await page.locator('[data-test=morning]').isVisible()) throw new Error('Планёрка закрыла заключение');
+  await panel.locator('[data-source=D900] [data-test=inspection-action]').waitFor();
+  await page.locator('[data-test=inspection-stock]').waitFor();
   await page.screenshot({ path: join(out, 'inspection-report.png') });
   const loadError = await page.evaluate(async () => {
     const g = window.__game;
@@ -131,6 +133,9 @@ async function officialVisit(page, out, ok) {
   await page.locator('[data-test="inspection-check"][data-check="deviations"][data-count="0"]').waitFor();
   await panel.locator('[data-test=inspection-repeat]').click();
   await panel.locator('[data-test=inspection-verdict][data-hold=false]').waitFor();
+  await panel.locator('[data-test=inspection-outcome][data-result=clean]').waitFor();
+  await page.locator('[data-goal=inspectionClosed][data-met="1"]').waitFor();
+  await page.locator('[data-goal=inspectionCritical][data-met="0"]').waitFor();
   const before = panel.locator('[data-test=inspection-prior]');
   await before.locator('summary').click();
   await before.locator('[data-source=D900] button').waitFor();

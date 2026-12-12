@@ -39,6 +39,7 @@
    [`specs/2026-10-master-data.md`](specs/2026-10-master-data.md) — НСИ завода и номер серии (набросок);
    [`specs/2026-10-vertical-slice.md`](specs/2026-10-vertical-slice.md) — этап Б, вертикальный срез: части и подчасти;
    [`specs/2026-10-own-plant.md`](specs/2026-10-own-plant.md) — «свой завод» из выгрузок ERP (набросок);
+   [`specs/2026-12-plan-comparison.md`](specs/2026-12-plan-comparison.md) — проба между Д3 и Д4, план под продажи и перепланирование;
    [`specs/2026-11-big-plant.md`](specs/2026-11-big-plant.md) — большой завод: цехи ТЛФ, ЖЛФ и АФС, общие машины и
    кампании (набросок);
    [`specs/2026-11-fill.md`](specs/2026-11-fill.md) — этап Д, наполнение до 1.0: части по порядку;

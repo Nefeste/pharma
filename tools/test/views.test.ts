@@ -9,6 +9,7 @@ import { apply, newPlant } from '../../src/engine/engine';
 import { partType, wearAt } from '../../src/engine/maint';
 import { planOf } from '../../src/engine/plant';
 import type { LotStatus, PlantState } from '../../src/engine/types';
+import { lotCode } from '../../src/i18n/lot';
 import { createSim } from '../../src/sim/host';
 import { cardView, type Hist, PAGE, type StockQuery, type StockSort, stockView, type Thing, VIEW_EVERY, type ViewQuery, ViewDesk } from '../../src/sim/views';
 
@@ -28,6 +29,31 @@ function onFloor(st: PlantState) {
 }
 
 describe('склад', () => {
+  test('поиск до разбивки на страницы, счётчики до отбора по статусу', () => {
+    const st = structuredClone(s);
+    const c = Object.values(st.containers)[0];
+    const lot = st.lots[c.lot];
+    st.containers = {};
+    for (let i = 1; i <= PAGE + 1; i++) {
+      const id = 'l' + i;
+      st.lots[id] = { ...lot, id, code: { ...lot.code, n: i }, status: i === 1 ? 'blocked' : 'released' };
+      st.containers[id] = { ...c, lot: id };
+    }
+    const last = stockView(db, st, stock({ page: 1 })).rows[0];
+    const mat = db.materials[last.material];
+    for (const lang of ['ru', 'en'] as const) {
+      const search = ' ' + lotCode(lang, ...last.code).toLowerCase() + ' ';
+      const result = stockView(db, st, stock({ lang, search, page: 1 }));
+      expect(result.rows).toEqual([last]);
+      expect(result.page).toBe(0);
+      const byName = stockView(db, st, stock({ lang, search: (mat.name[lang] || mat.name.ru).toUpperCase(), status: ['blocked'] }));
+      expect(byName.total).toBe(1);
+      expect(byName.counts.released).toBe(PAGE);
+      expect(byName.counts.blocked).toBe(1);
+    }
+    expect(stockView(db, st, stock({ search: 'missing-0000' })).total).toBe(0);
+  });
+
   test('строки — партии с тарой на заводе: остаток — по таре, места — паллеты партии, первая — меньший номер', () => {
     const v = stockView(db, s, stock({ page: 0 }));
     const floor = onFloor(s);

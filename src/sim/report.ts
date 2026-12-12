@@ -10,6 +10,7 @@ import { dueOf } from '../engine/devclass';
 import { inForce } from '../engine/docs';
 import { MORNING } from '../engine/engine';
 import { HEAD_SEAT } from '../engine/journal';
+import { labOrder } from './lab';
 import { memoAt } from '../engine/memos';
 import { cleanBatch, closedAt, closedShifts, kpiCtx, type KpiPeriod, kpiPick, oeeOf, rejectedAt, sincePeriod } from '../engine/kpi';
 import { AREA, type Oee, oee, rhythm, shiftsOfDay, type Switches, switchesOf } from '../engine/lean';
@@ -942,6 +943,7 @@ export interface TopView {
   offered: SeatId[];
   /** расследований идёт (часть 4) */
   inv: number;
+  queue: number;
   /** режимы отделов (Б5б): выбор игрока, который завод помнит, — экран «Кем вы будете» показывает его у мест */
   modes: Partial<Record<Head, DeptMode>>;
   /**
@@ -964,5 +966,5 @@ export function topView(db: ContentDb, s: PlantState): TopView {
       const at = memoAt(db, s, h);
       if (at !== undefined) memo[h] = at;
     }
-  return { view: 'top', balance: s.cash.balance, day: dayChange(s, s.t), ...(held ? { seats: held } : {}), offered: db.scenarios[s.scenario].seats, inv, modes: { ...s.heads.mode }, memo };
+  return { view: 'top', balance: s.cash.balance, day: dayChange(s, s.t), ...(held ? { seats: held } : {}), offered: db.scenarios[s.scenario].seats, inv, queue: labOrder(db, s).size, modes: { ...s.heads.mode }, memo };
 }

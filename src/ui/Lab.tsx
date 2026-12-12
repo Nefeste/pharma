@@ -1,5 +1,5 @@
 // Панель лаборатории (docs/specs/2026-10-panels.md, 3г): очередь — партии на пути через лабораторию, их испытания и чего
-// они ждут, «Поднять пробу» — команда игрока; контрольная карта X–Rm средней массы таблеток по МОК — точки, границы,
+// они ждут, «Дать приоритет» — команда игрока; контрольная карта X–Rm средней массы таблеток по МОК — точки, границы,
 // признаки особых причин, допуск пунктиром. Виды собирает поток расчёта (src/sim/lab.ts); здесь — слова и рисунок.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { SymbolIcon } from './Symbol';
@@ -29,7 +29,7 @@ export function causeText(n: TaskNow): string {
 /** Доли 1/10 000 номинала — процентами с двумя знаками. */
 const pct = (v: number) => `${num(v / 100, 2)} %`;
 
-function lotName(r: LabLotRow) {
+function lotName(r: Pick<LabLotRow, 'batch' | 'code'>) {
   return r.batch ? T.lab.batch(r.batch) : T.lotCode(...r.code);
 }
 
@@ -44,38 +44,31 @@ function Queue({ rows, hud, actions, act }: { rows: LabLotRow[]; hud: Hud; actio
     row?.scrollIntoView({ block: 'nearest' });
     row?.focus({ preventScroll: true });
   }, [target]);
-  const [before, setBefore] = useState<{ at: number; lot: string; rows: LabLotRow[] }>();
   const { start } = hud;
-  const paused = !hud.ff && hud.speed === 0;
-  const raised = before && paused && before.at === hud.t && rows.find(r => r.lot === before.lot && r.rush);
+  const result = hud.lab.rush;
   const change = useRef<HTMLDivElement>(null);
-  const visible = !!raised;
   useLayoutEffect(() => {
-    if (visible) {
-      change.current?.scrollIntoView({ block: 'nearest' });
-      change.current?.focus({ preventScroll: true });
-    }
-  }, [visible, before]);
-  const moves: string[] = [];
-  if (raised && before) {
-    const ranks = new Map(before.rows.map(r => [r.lot, r.rank]));
-    for (const r of rows) {
-      const from = ranks.get(r.lot);
-      if (!from || !r.rank || from === r.rank) continue;
-      const line = T.lab.moved(lotName(r), from, r.rank);
-      if (r.lot === raised.lot) moves.unshift(line);
-      else if (r.rank > from) moves.push(T.lab.later + ' · ' + line);
-    }
-  }
-  if (!rows.length && !target) return <div className="muted empty">{T.lab.empty}</div>;
+    if (!result) return;
+    change.current?.scrollIntoView({ block: 'nearest' });
+    change.current?.focus({ preventScroll: true });
+  }, [result]);
+  const rank = (n?: number) => n === undefined ? T.lab.noRank : String(n);
+  if (!rows.length && !target && !result) return <div className="muted empty">{T.lab.empty}</div>;
   return (
     <div className="samples" data-test="lab-queue" ref={queue}>
       {target && !rows.some(r => r.lot === target.lot) &&
         <div className="memo-info" tabIndex={-1} data-test="lab-departed">{T.lab.departed(T.lotCode(...target.code))}</div>}
       <div className="queue-head"><b>{T.lab.queueOrder}</b><span>{T.lab.impact}</span></div>
       {!act.mine && <div className="memo-info">{act.title}</div>}
-      {raised && <div ref={change} tabIndex={-1} className="movement" role="status" data-test="lab-moved">
-        {moves.length ? moves.map(line => <div key={line}>{line}</div>) : T.lab.same}
+      {result && <div ref={change} tabIndex={-1} className="movement" role="status" data-test="lab-moved">
+        <b>{T.lab.receipt} · {whenText(start, result.at)}</b>
+        {result.moves.map(({ from, to, ...r }, i) => (
+          <div key={r.lot}>
+            {i > 0 && from && to && to > from ? T.lab.later + ' · ' : ''}
+            {from === to ? lotName(r) + ' · ' + (result.moves.length === 1 ? T.lab.same : T.lab.granted)
+              : from && to ? T.lab.moved(lotName(r), from, to) : T.lab.rankChange(lotName(r), rank(from), rank(to))}
+          </div>
+        ))}
       </div>}
       {rows.slice().sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity)).map(r => {
         const open = expanded === r.lot;
@@ -117,14 +110,14 @@ function Queue({ rows, hud, actions, act }: { rows: LabLotRow[]; hud: Hud; actio
                 {r.unit !== undefined && <button type="button" data-test="lab-locate" onClick={e => actions.follow({ kind: 'unit', n: r.unit! }, e.currentTarget)}>
                   <SymbolIcon name="pin" />{T.lab.locate}
                 </button>}
-                {open && !r.rush && <button type="button" className="link" onClick={e => {
+                {open && !r.rush && <button type="button" data-test="lab-keep" className="link" onClick={e => {
                   e.currentTarget.closest('section')?.querySelector<HTMLButtonElement>('.sample-head')?.focus();
                   setExpanded(undefined);
                 }}>{T.lab.keep}</button>}
+                {r.rank === 1 && !r.rush && <span className="muted small" data-test="lab-first">{T.lab.first}</span>}
                 <button type="button" className={r.rush ? 'is-rushed' : 'raise'} disabled={r.rush || !actOn(act)}
                   onClick={() => {
                     if (!act.mine) return actions.memo([{ kind: 'rush', lot: r.lot }]);
-                    setBefore(paused ? { at: hud.t, lot: r.lot, rows } : undefined);
                     actions.rush(r.lot);
                   }} title={act.mine ? T.lab.rushHint : act.title} data-test="lab-rush" data-memo={act.memo}>
                   <SymbolIcon name="up" />{r.rush ? T.lab.rushed : actLabel(act, T.lab.rush)}

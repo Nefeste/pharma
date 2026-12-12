@@ -4,7 +4,7 @@
 import type { ContentDb, Id } from '../content/types';
 import { type Unfit, unfit } from '../engine/assets';
 import { batchNo } from '../engine/batchno';
-import { LAB_PRIO } from '../engine/lab';
+import { LAB_PRIO, lotOfTask } from '../engine/lab';
 import { classOf } from '../engine/places';
 import type { AssetFamily, LabTest, PlantState, Task, TaskKind, WaitCause } from '../engine/types';
 
@@ -83,6 +83,42 @@ export interface LabView {
 
 const LAB = new Set<string>(Object.keys(LAB_PRIO));
 
+function inLab(db: ContentDb, lot: PlantState['lots'][string]) {
+  return (lot.status === 'quarantine' || lot.status === 'sampled' || lot.status === 'testing') && db.materials[lot.material]?.kind !== 'fg';
+}
+
+/** Одно место на партию по первой открытой задаче. Меню не собирает подробности проб и испытаний. */
+export function labOrder(db: ContentDb, s: PlantState) {
+  const order = new Map<string, { rank: number; task: string }>();
+  for (const id of s.open) {
+    const task = s.tasks[id];
+    if (!LAB.has(task.kind)) continue;
+    const lot = lotOfTask(s, task);
+    if (lot && !order.has(lot) && s.lots[lot] && inLab(db, s.lots[lot])) order.set(lot, { rank: order.size + 1, task: id });
+  }
+  return order;
+}
+
+export interface RushResult {
+  at: number;
+  moves: (Pick<LabLotRow, 'lot' | 'batch' | 'code'> & { from?: number; to?: number })[];
+}
+
+/** Первый элемент — выбранная партия, даже если её место не изменилось. */
+export function rushResult(db: ContentDb, s: PlantState, lot: string, before: ReturnType<typeof labOrder>): RushResult {
+  const after = labOrder(db, s);
+  const entry = (id: string) => {
+    const l = s.lots[id];
+    const b = l.batch && s.batches[l.batch];
+    return { lot: id, code: code(l.code), ...(b ? { batch: batchNo(b.code) } : {}), from: before.get(id)?.rank, to: after.get(id)?.rank };
+  };
+  const moves = [entry(lot)];
+  for (const [id, old] of before) {
+    if (id !== lot && old.rank !== after.get(id)?.rank) moves.push(entry(id));
+  }
+  return { at: s.t, moves };
+}
+
 export const nowOf = (s: PlantState, t: Task, db?: ContentDb): TaskNow => {
   const a = t.why === 'asset' && t.unfit ? s.assets[t.unfit] : undefined;
   const why = a && db ? unfit(db, s, a.id) : undefined;
@@ -97,6 +133,7 @@ export const nowOf = (s: PlantState, t: Task, db?: ContentDb): TaskNow => {
 
 /** Очередь лаборатории: партии в карантине, с отобранными пробами и на испытаниях — кроме готовой продукции (её проверяет ООК). */
 export function labView(db: ContentDb, s: PlantState): LabView {
+  const queue = labOrder(db, s);
   const order = new Map(s.open.map((id, i) => [id, i]));
   // задачи лаборатории по партии и по испытанию; у партии — первая по очереди раздачи, занятая — раньше открытых
   const byLot = new Map<string, Task[]>();
@@ -118,8 +155,7 @@ export function labView(db: ContentDb, s: PlantState): LabView {
   }
   const rows: (LabLotRow & { pos: number })[] = [];
   for (const lot of Object.values(s.lots)) {
-    if (lot.status !== 'quarantine' && lot.status !== 'sampled' && lot.status !== 'testing') continue;
-    if (db.materials[lot.material]?.kind === 'fg') continue;
+    if (!inLab(db, lot)) continue;
     const sm = lot.sample ? s.samples[lot.sample] : undefined;
     const tests = (sm?.tests ?? []).map(id => s.tests[id]).filter((q): q is LabTest => !!q);
     const done = tests.filter(q => q.state === 'done').length;
@@ -138,22 +174,21 @@ export function labView(db: ContentDb, s: PlantState): LabView {
       };
     });
     // место в очереди — первая открытая задача партии или её испытаний
-    const all = [...(byLot.get(lot.id) ?? []), ...[...tests, ...more].flatMap(q => byTest.get(q.id) ?? [])];
-    const pos = Math.min(Number.MAX_SAFE_INTEGER, ...all.map(t => order.get(t.id) ?? Number.MAX_SAFE_INTEGER));
+    const slot = queue.get(lot.id);
+    const pos = slot?.rank ?? Number.MAX_SAFE_INTEGER;
     const spec = tests.find(q => q.spec)?.spec;
     const batch = lot.batch && s.batches[lot.batch];
-    const pending = s.tasks[s.open[pos]];
+    const pending = slot && s.tasks[slot.task];
     rows.push({
       lot: lot.id, code: code(lot.code), material: lot.material, rush: !!lot.rush, stage, done, all: tests.length,
       ...(batch ? { batch: batchNo(batch.code) } : {}),
       ...(sm ? { sample: sm.id } : {}),
       ...(unit.has(lot.id) ? { unit: unit.get(lot.id)! } : {}),
-      ...(pending ? { pending: nowOf(s, pending, db) } : {}),
+      ...(pending ? { pending: nowOf(s, pending, db), rank: pos } : {}),
       ...(own ? { now: nowOf(s, own, db) } : {}), ...(spec ? { spec } : {}), tests: testRows, pos,
     });
   }
   // Метка срочности переживает начало работы. Позицию считаем до группировки по этой метке.
-  rows.filter(r => r.pending).sort((a, b) => a.pos - b.pos).forEach((r, i) => { r.rank = i + 1; });
   rows.sort((a, b) => Number(b.rush) - Number(a.rush) || a.pos - b.pos || Number(a.lot.slice(1)) - Number(b.lot.slice(1)));
   return {
     view: 'lab',

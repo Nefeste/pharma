@@ -3,6 +3,7 @@
 // полосы в расписании; отбор — в плане, в работе, выпущены и отменены за 7 суток; у задания до комплектовки —
 // «Отменить» в черновик, у чужого поста погашена. Под списком — заказы без покрытия со «Срочным заданием под заказ». Вид
 // собран в потоке расчёта (src/sim/jobs.ts) — истины в нём нет.
+import { useState } from 'react';
 import type { Id } from '../content/types';
 import { DAY } from '../engine/core/calendar';
 import { named, T, whenText } from '../i18n';
@@ -26,8 +27,16 @@ export function Jobs({ hud, actions, jobs, mine, items }: { hud: Hud; actions: A
   const start = hud.start;
   const f = g.jobs ?? 'plan';
   const when = (t?: number) => (t === undefined ? '—' : whenText(start, t));
-  const rows = jobs.rows.filter(r => filterOf(r) === f);
-  const count = (x: JobsFilter) => jobs.rows.filter(r => filterOf(r) === x).length;
+  const [search, setSearch] = useState('');
+  const [onlyLate, setOnlyLate] = useState(false);
+  const query = search.trim().toLowerCase();
+  const filtered = jobs.rows.filter(r => {
+    if (onlyLate && r.late === undefined) return false;
+    if (!query) return true;
+    return [T.jobs.order(r.n), r.code ?? '', sku(r.sku)].some(x => x.toLowerCase().includes(query));
+  });
+  const rows = filtered.filter(r => filterOf(r) === f);
+  const count = (x: JobsFilter) => filtered.filter(r => filterOf(r) === x).length;
   // отменяет пост «Производство» или директор; у чужого поста записку об отмене не пишут — кнопка погашена (Б5б)
   const own = holds(hud, 'production');
 
@@ -50,16 +59,26 @@ export function Jobs({ hud, actions, jobs, mine, items }: { hud: Hud; actions: A
 
   return (
     <div className="jobs" data-test="jobs">
+      <div className="job-search">
+        <input type="search" placeholder={T.jobs.find} aria-label={T.jobs.find} value={search}
+          onChange={e => setSearch(e.target.value)} data-test="jobs-find" />
+        <button type="button" aria-pressed={onlyLate} className={onlyLate ? 'on' : ''} onClick={() => setOnlyLate(!onlyLate)} data-test="jobs-only-late">
+          {T.jobs.onlyLate}
+        </button>
+        <button type="button" disabled={!search && !onlyLate} onClick={() => { setSearch(''); setOnlyLate(false); }} data-test="jobs-clear">
+          {T.jobs.clear}
+        </button>
+        {jobs.tail === undefined ? <span className="muted">{T.jobs.noTail}</span> : <span className="muted">{T.jobs.tail(Math.round((jobs.tail / DAY) * 10) / 10)}</span>}
+      </div>
       <div className="filters" data-test="jobs-filters">
         {FILTERS.map(x => (
-          <button type="button" key={x} className={f === x ? 'on' : ''} onClick={() => actions.jobsFilter(x)} data-test={`jobs-filter-${x}`}>
+          <button type="button" key={x} aria-pressed={f === x} className={f === x ? 'on' : ''} onClick={() => actions.jobsFilter(x)} data-test={`jobs-filter-${x}`}>
             {T.jobs.filters[x]} · {count(x)}
           </button>
         ))}
-        {jobs.tail === undefined ? <span className="muted">{T.jobs.noTail}</span> : <span className="muted">{T.jobs.tail(Math.round((jobs.tail / DAY) * 10) / 10)}</span>}
       </div>
       {rows.length === 0 ? (
-        <div className="muted">{T.jobs.empty}</div>
+        <div className="muted">{query || onlyLate ? T.jobs.noMatch : T.jobs.empty}</div>
       ) : (
         <table className="grid jobs-grid" data-test="jobs-table">
           <thead>

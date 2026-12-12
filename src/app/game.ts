@@ -416,7 +416,7 @@ export class Game {
       const lab = this.store.get().lab;
       this.store.set({
         morning: { open: false }, pauseReason: undefined, selected: undefined, card: undefined, cardFocus: undefined,
-        lab: { ...lab, target: undefined, loadId: (lab.loadId ?? 0) + 1, view: undefined, chart: undefined },
+        lab: { ...lab, rush: undefined, target: undefined, loadId: (lab.loadId ?? 0) + 1, view: undefined, chart: undefined },
       });
     }
     // перевозки — по прежним местам паллет окна, до того как срез их перепишет; места нового плана — другие: срез стройки
@@ -436,6 +436,7 @@ export class Game {
     this.yard.update(this.view.trucks, d => dockFront(this.layout, d), sl.t);
     this.stage.setRooms(this.view.rooms);
     const hud = this.store.get();
+    if (s.rush && hud.lab.open) this.store.set({ lab: { ...hud.lab, rush: s.rush } });
     for (const { data: d } of s.views ?? []) {
       if (d.view === 'stock') this.store.set({ stock: { ...this.store.get().stock, view: d } });
       // вид прежнего выбора или прежних суток, отправленный до нового запроса, не показываем
@@ -1550,7 +1551,7 @@ export class Game {
         const lab = this.store.get().lab;
         this.store.set({
           ...this.rightClosed('lab'),
-          lab: { ...lab, open: true, tab: 'queue', target: go.target, view: lab.open && lab.tab === 'queue' ? lab.view : undefined },
+          lab: { ...lab, open: true, tab: 'queue', rush: undefined, target: go.target, view: lab.open && lab.tab === 'queue' ? lab.view : undefined },
         });
         this.sendViews();
         this.seenLetters();
@@ -1659,7 +1660,7 @@ export class Game {
     },
     toggleLab: () => {
       const l = this.store.get().lab;
-      this.store.set({ lab: { ...l, target: undefined, open: !l.open }, ...this.rightClosed('lab') });
+      this.store.set({ lab: { ...l, target: undefined, rush: undefined, open: !l.open }, ...this.rightClosed('lab') });
       if (l.open) document.querySelector<HTMLButtonElement>('.departments [data-id=lab]')?.focus({ preventScroll: true });
       this.sendViews();
       this.seenLetters();
@@ -1715,7 +1716,10 @@ export class Game {
       this.store.set({ lab: { ...this.store.get().lab, of: { test, ...(product ? { product } : {}) } } });
       this.sendViews();
     },
-    rush: lot => this.client.command({ kind: 'rush', lot, by: 'player' }),
+    rush: lot => {
+      this.store.set({ lab: { ...this.store.get().lab, rush: undefined } });
+      this.client.command({ kind: 'rush', lot, by: 'player' });
+    },
     overtime: (dept, mode) => this.client.command({ kind: 'overtime', dept, mode, by: 'player' }),
     waste: () => this.client.command({ kind: 'waste', by: 'player' }),
     answer: (n, ok) => this.client.command({ kind: ok ? 'accept' : 'decline', n }),
@@ -1961,7 +1965,7 @@ export class Game {
       ...(keep !== 'goals' && h.goals.open ? { goals: { ...h.goals, open: false } } : {}),
       ...(keep !== 'stock' ? { stock: { ...h.stock, open: false } } : {}),
       ...(keep !== 'cash' ? { cash: { ...h.cash, open: false } } : {}),
-      ...(keep !== 'lab' ? { lab: { ...h.lab, open: false } } : {}),
+      ...(keep !== 'lab' ? { lab: { ...h.lab, open: false, rush: undefined } } : {}),
       ...(keep !== 'now' ? { now: { ...h.now, open: false } } : {}),
       ...(keep !== 'journal' ? { journal: { ...h.journal, open: false } } : {}),
       ...(keep && h.gantt.open ? { gantt: { ...ganttKept(h.gantt), open: false } } : {}),

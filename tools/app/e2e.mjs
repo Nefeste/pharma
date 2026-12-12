@@ -10,11 +10,11 @@
 // свободные ждут на постах своих ролей — у входа не больше двух. Склад и карточка (3б): строка склада — паллета на экране
 // мимо панели и карточка партии; щелчок мышью по паллете — её карточка; Esc закрывает. Планёрка и касса (3в): ×4 встают
 // ровно в 08:00 — планёрка открылась сама, мир на паузе, Esc закрывает; «До утра» тоже открывает планёрку; касса — остаток
-// как в полосе. Лаборатория (3г): на шестые сутки — очередь, «Поднять» доходит до движка, на карте средней массы точки и
+// как в полосе. Лаборатория (3г): на шестые сутки — очередь, «Дать приоритет» доходит до движка, на карте средней массы точки и
 // границы. Расписание (3д): G открывает окно, на нём полосы; задание тянут мышью — виден призрак с причинами. Прогон плана
 // (часть 5): отпустили — задание в черновике, срок прежний; «Прогнать план» — итог «как сейчас» и черновика на пяти зёрнах,
 // часы завода в это время идут; «Утвердить» — срок задания сменился; Esc закрывает. «Кем вы будете» (3е): экран открыт с начала, мир стоит; взяли «Производство» —
-// часы пошли; на планёрке — «Ваше место»; «Поднять» без поста качества — записка начальнику ОКК, кнопкой «Место» добавили его — мир на
+// часы пошли; на планёрке — «Ваше место»; «Дать приоритет» без поста качества — записка начальнику ОКК, кнопкой «Место» добавили его — мир на
 // паузе, после «Взять» поднять можно. Автопаузы (Б2а): меню — тринадцать автопауз, две — не места игрока; планёрку
 // отключили — окно это помнит, и «До события» (клавиша 6) встаёт не в 08:00, а на первом событии автопаузы, с извещением со
 // знаком паузы, и часы стоят. Расследование (часть 4б): «До события», пока растворение второй серии не выйдет за
@@ -77,6 +77,8 @@ import { c3Part } from './e2e-c3.mjs';
 import { c4Part } from './e2e-c4.mjs';
 import { shiftPart } from './e2e-shift.mjs';
 import { productionPart } from './e2e-production.mjs';
+import { closePart } from './e2e-close.mjs';
+import { auditPart } from './e2e-audit.mjs';
 import { hudPart } from './e2e-hud.mjs';
 import { c5Part } from './e2e-c5.mjs';
 import { chronPart } from './e2e-chron.mjs';
@@ -335,6 +337,8 @@ try {
   if (only === '' || only === 'c4') await c4Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'shift') await shiftPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'production') await productionPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
+  if (only === 'close') await closePart({ browser, port, out, ok, errors, requests });
+  if (only === '' || only === 'audit') await auditPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'hud') await hudPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'c5') await c5Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'chronicle') await chronPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
@@ -968,7 +972,7 @@ async function mainPart() {
 
   // первая упаковка (2в): «До утра» до шестых суток (сколько раз — зависит от того, ушли ли ×4 за 08:00), затем ×4 —
   // пока через линию не пошли штуки. Панель лаборатории (3г) открыта: в первое утро, когда в очереди есть партия, —
-  // «Поднять»; команда доходит до движка и обратно в вид. Утром 6 сентября балк первой серии ещё ждёт решения
+  // «Дать приоритет»; команда доходит до движка и обратно в вид. Утром 6 сентября балк первой серии ещё ждёт решения
   await page.click('[data-test=lab-open]');
   let rushed = '';
   // предложения (Б5б): на планёрках до 6 сентября — первое задание на серию «Отклонить» (задания нет), прочие — «Принять»
@@ -1012,12 +1016,12 @@ async function mainPart() {
     await frames(2);
     if ((await page.$$eval('[data-test=lab-row]', r => r.length)) === 0) continue;
     const lot = await page.getAttribute('[data-test=lab-row]', 'data-lot');
-    // своё и чужое (3е): с одним производством «Поднять» — записка начальнику ОКК (Б5д); кнопкой «Место» добавили
+    // своё и чужое (3е): с одним производством «Дать приоритет» — записка начальнику ОКК (Б5д); кнопкой «Место» добавили
     // качество — мир на паузе, после «Взять» поднять можно самому
     {
       const off = await page.$eval('[data-test=lab-rush]', b => ({ disabled: b.disabled, title: b.title, memo: b.getAttribute('data-memo'), text: b.textContent ?? '' }));
-      if (off.disabled || off.memo !== 'qc' || !/^Записка: /.test(off.text) || !/записка начальнику ОКК: ответит/.test(off.title)) fail(`«Поднять» без поста качества: ${off.disabled ? 'погашено' : 'нажимается'}, «${off.text}», подсказка «${off.title}»`);
-      else ok(`«Поднять» без поста качества — записка: «${off.text}», «${off.title}»`);
+      if (off.disabled || off.memo !== 'qc' || !/^Записка: /.test(off.text) || !/записка начальнику ОКК: ответит/.test(off.title)) fail(`«Дать приоритет» без поста качества: ${off.disabled ? 'погашено' : 'нажимается'}, «${off.text}», подсказка «${off.title}»`);
+      else ok(`«Дать приоритет» без поста качества — записка: «${off.text}», «${off.title}»`);
       await page.click('[data-test=seats-open]');
       await page.waitForSelector('#seats', { timeout: 20_000 });
       const paused = await page.evaluate(() => window.__game.speed === 0);
@@ -1026,8 +1030,8 @@ async function mainPart() {
       await page.waitForFunction(() => window.__game.store.get().top?.seats?.join() === 'production,quality', null, { timeout: 20_000 });
       await frames(2);
       const on = await page.$eval('[data-test=lab-rush]', b => !b.disabled && !b.getAttribute('data-memo'));
-      if (!paused || !on) fail(`«Место»: мир ${paused ? 'на паузе' : 'шёл'}, «Поднять» после «Взять» ${on ? 'нажимается' : 'погашено'}`);
-      else ok('«Место»: мир на паузе; взяли ещё «Качество и технологию» — «Поднять» нажимается');
+      if (!paused || !on) fail(`«Место»: мир ${paused ? 'на паузе' : 'шёл'}, «Дать приоритет» после «Взять» ${on ? 'нажимается' : 'погашено'}`);
+      else ok('«Место»: мир на паузе; взяли ещё «Качество и технологию» — «Дать приоритет» нажимается');
     }
     await page.click('[data-test=lab-rush]');
     const up = await page
@@ -1036,7 +1040,7 @@ async function mainPart() {
     rushed = up ? lot : 'нет';
   }
   if (!placed) fail('планёрки до 6 сентября: главной потерей ни разу не было ожидание с местом');
-  if (!rushed || rushed === 'нет') fail(`лаборатория: «Поднять» ${rushed ? 'не дошло до движка' : 'не проверено — в очереди ни разу не было партии'}`);
+  if (!rushed || rushed === 'нет') fail(`лаборатория: «Дать приоритет» ${rushed ? 'не дошло до движка' : 'не проверено — в очереди ни разу не было партии'}`);
   else ok(`лаборатория: партия ${rushed} поднята — команда дошла до движка и вернулась в вид`);
   await page.keyboard.press('Escape');
   // «Отклонить» (Б5б): отклонённое задание — без номера задания, в журнале «отклонено вами»; дальше планирование и

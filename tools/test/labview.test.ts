@@ -7,7 +7,10 @@ import { db } from '../../src/content';
 import { DAY, HOUR } from '../../src/engine/core/calendar';
 import { apply, newPlant } from '../../src/engine/engine';
 import type { PlantState } from '../../src/engine/types';
-import { chartView, labView, limitsOf, RUN, signalsOf } from '../../src/sim/lab';
+import { createSim } from '../../src/sim/host';
+import { fromSave, toSave } from '../../src/engine/save';
+import { nextTime } from '../../src/engine/core/agenda';
+import { chartView, labOrder, labView, limitsOf, RUN, signalsOf } from '../../src/sim/lab';
 
 const SC = 'scn.proto';
 const MASS = 'test.ipc.mass';
@@ -95,6 +98,55 @@ describe('контрольная карта', () => {
 });
 
 describe('очередь', () => {
+  test('ответ на приоритет принадлежит одной команде, лидер сохраняет место, повтор отклонён', () => {
+    const plant = newPlant(db, { scenario: 'scn.c1' });
+    apply(db, plant, { kind: 'seat', seats: ['director'] });
+    const json = toSave(plant);
+    const [first, second] = labView(db, plant).rows;
+    const sim = createSim(db);
+    const load = () => sim.handle({ kind: 'load', json });
+    const rush = (lot: string) => {
+      const response = sim.handle({ kind: 'command', cmd: { kind: 'rush', lot, by: 'player' } });
+      if (response.kind !== 'slice') throw new Error(response.kind);
+      return response;
+    };
+    load();
+    expect(rush(first.lot).rush?.moves).toMatchObject([{ lot: first.lot, from: 1, to: 1 }]);
+    const refused = rush(first.lot);
+    expect(refused.rush).toBeUndefined();
+    expect(refused.notices.some(n => n.kind === 'refused')).toBe(true);
+    expect(load()).not.toHaveProperty('rush');
+    sim.handle({ kind: 'tick', seconds: 1, budgetMs: 10 });
+    const result = rush(second.lot).rush;
+    expect(result?.at).toBe(plant.t + 1);
+    expect(result?.moves.map(m => [m.batch, m.from, m.to])).toEqual([[second.batch, 2, 1], [first.batch, 1, 2]]);
+    expect(sim.handle({ kind: 'tick', seconds: 2, budgetMs: 10 })).not.toHaveProperty('rush');
+    expect(rush('missing').rush).toBeUndefined();
+  });
+
+  test('два решения из одного сохранения до первой выполненной задачи очереди', () => {
+    const plant = newPlant(db, { scenario: 'scn.c1' });
+    apply(db, plant, { kind: 'seat', seats: ['director'] });
+    const saved = toSave(plant);
+    const queue = [...labOrder(db, plant)];
+    const firstDone = (rush: boolean) => {
+      const p = fromSave(db, saved);
+      if (rush) apply(db, p, { kind: 'rush', lot: queue[1][0], by: 'player' });
+      while (p.t < plant.t + DAY) {
+        const next = nextTime(p.agenda);
+        if (next === undefined) break;
+        apply(db, p, { kind: 'advance', seconds: Math.max(1, next - p.t) });
+        const completed = queue.find(([, q]) => !p.tasks[q.task]);
+        if (completed) return [completed[0], p.t, labView(db, p).rows.find(r => r.lot === completed[0])?.done];
+      }
+      throw new Error('Не завершилась ни одна из двух работ');
+    };
+    const kept = firstDone(false);
+    expect(kept[0]).toBe(queue[1][0]);
+    expect(kept[2]).toBe(3);
+    expect(firstDone(true)).toEqual(kept);
+  });
+
   test('первое утро директора — проба, партия на полу и перестановка без выхода смены', () => {
     const plant = newPlant(db, { scenario: 'scn.c1' });
     apply(db, plant, { kind: 'seat', seats: ['director'] });

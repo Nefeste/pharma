@@ -374,12 +374,17 @@
     /* вкладка «План запуска» (Б6б): дни — столбцы, позиции — строки; задания — сплошные, правило — пунктир; нерабочие дни —
        серые; выбранная клетка — в рамке, под сеткой — что в ней */
     .launch { display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-2); }
-    .launch-scroll { overflow-x: auto; }
-    /* дни — равные узкие столбцы, 31 сутки помещаются в окно; позиция — слева и на месте при прокрутке */
+    .launch-scroll { overflow-x: auto; scroll-padding-left: 252px; padding-bottom: var(--sp-4); }
+    /* Позиция закреплена, календарь прокручивается по горизонтали. */
     .launch table.grid { border-collapse: collapse; table-layout: fixed; width: max-content; }
-    .launch table.grid th, .launch table.grid td { padding: var(--sp-1) 1px; text-align: center; width: 31px; min-width: 31px; max-width: 31px; overflow: hidden; cursor: default; }
+    .launch table.grid th, .launch table.grid td { padding: var(--sp-1) 1px; text-align: center; width: 58px; min-width: 58px; max-width: 58px; overflow: hidden; cursor: default; }
     .launch table.grid th:first-child { width: 240px; min-width: 240px; max-width: 240px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: sticky; left: 0; z-index: 1; background: var(--window-2); color: var(--text); font-weight: 400; }
-    .launch table.grid thead th { font-size: var(--fs-tiny); line-height: 1.2; }
+    .launch table.grid thead th { font-size: var(--fs-small); line-height: 1.4; padding-block: var(--sp-3); }
+    .launch table.grid th[data-picked=true] { background-color: var(--raised-hover); color: var(--accent-hover); font-weight: 600; }
+    .launch table.grid tr > * { border-right: 1px solid var(--line); }
+    .launch table.grid td { height: 42px; }
+    .launch .lchip { padding-block: var(--sp-4); font-size: var(--fs-small); }
+    .launch .lchip:focus-visible { outline-offset: -2px; }
     .launch .off { background: var(--wash); color: var(--muted); }
     .launch td.sel { outline: 1px solid var(--accent); outline-offset: -1px; }
     .lchip { display: block; width: 100%; margin: 1px 0; padding: 1px 0; font-size: var(--fs-tiny); white-space: nowrap; overflow: hidden; text-overflow: clip; border-color: var(--accent); }
@@ -841,6 +846,22 @@
     .production dl:first-of-type > dd:first-of-type { color: var(--strong); font-size: var(--fs-title); font-weight: 600; }
     .production dl:first-of-type > dd:first-of-type .muted { font-size: var(--fs-small); font-weight: 400; }
     .production #card-why + .why { padding-block: var(--sp-3); background: var(--accent-wash-1); }
+    /* Путь от меню к пробе, проверка после аудита. */
+    .departments button[data-id=lab] .dept-queue { display: block; color: var(--accent-hover); font-size: var(--fs-caption); }
+    .departments:not(.compact) button[data-id=lab] { height: 46px; }
+    .departments button.on[data-id=lab] .dept-queue { color: inherit; }
+    .lab-queue .movement b { display: block; color: var(--text); margin-bottom: var(--sp-2); }
+    .lab-queue .sample-actions [data-test=lab-first] { flex: 1; }
+    #gantt [data-test=gantt-tabs] button { transition: none; }
+    .job-search, .launch-nav { display: flex; gap: var(--sp-4); align-items: center; flex-wrap: wrap; padding: var(--sp-4); background: var(--wash); border-radius: var(--r-m); }
+    .job-search input { width: 19em; }
+    .job-search input::placeholder { color: var(--muted); }
+    .job-search .muted { font-size: var(--fs-small); flex: 1 1 250px; }
+    .jobs .jobs-grid th { position: sticky; top: 0; background: var(--window-2); }
+    .jobs [data-late="1"] td:first-child { border-left: 3px solid var(--warn); }
+    .launch-nav label { margin-left: auto; }
+    .launch-nav select { margin-left: var(--sp-3); }
+    .launch .launch-pick { padding: var(--sp-5); background: var(--accent-wash-1); border-left: 3px solid var(--accent); }
   </style>
 </head>
 <body>

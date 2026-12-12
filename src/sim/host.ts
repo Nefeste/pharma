@@ -9,6 +9,7 @@ import type { ContentDb } from '../content/types';
 import { apply, catchUp, type More, newPlant } from '../engine/engine';
 import { fromSave, toSave } from '../engine/save';
 import { type Command, type Notice, type PlantState, planRev } from '../engine/types';
+import { labOrder, rushResult } from './lab';
 import { Packer } from './pack';
 import type { FromSim, ToSim } from './protocol';
 import { stopKey } from './protocol';
@@ -84,6 +85,17 @@ export function createSim(db: ContentDb): SimHost {
           case 'command':
             if (!s) return { kind: 'error', message: 'no plant' };
             desk.touch();
+            if (msg.cmd.kind === 'rush') {
+              // Сначала закончить прошлый такт, чтобы не приписать новой команде работу смены.
+              const notices = [...settle(), ...catchUp(db, s)];
+              const before = labOrder(db, s);
+              const result = apply(db, s, msg.cmd);
+              const reply = slice([...notices, ...result]);
+              if (reply.kind === 'slice' && !result.some(n => n.kind === 'refused' && n.cmd === 'rush')) {
+                reply.rush = rushResult(db, s, msg.cmd.lot, before);
+              }
+              return reply;
+            }
             return slice(run(msg.cmd));
           case 'views':
             if (!s) return { kind: 'error', message: 'no plant' };

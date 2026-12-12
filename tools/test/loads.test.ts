@@ -1,6 +1,6 @@
 // Смена качества без нового среза завода. Число треугольников за один проход, без теней.
 import { expect, test } from 'bun:test';
-import { Vector3, type InstancedMesh, Matrix4 } from 'three';
+import { OrthographicCamera, PerspectiveCamera, Vector3, type InstancedMesh, Matrix4 } from 'three';
 import { Loads, type PalletView } from '../../src/render/loads';
 import { DETAIL } from '../../src/render/detail';
 
@@ -62,4 +62,39 @@ test('сетка мешков, бочек и рулонов легче и вбл
   expect(meshes(loads).map(m => m.count)).toEqual(counts);
   loads.setDetail(false, 6);
   expect(triangles(loads)).toBe(full);
+});
+
+test('крупный план — место вне кадра сохраняет тень, до входа в кадр возвращается каждая коробка', () => {
+  for (const camera of [new OrthographicCamera(-5, 5, 5, -5, 0.1, 100), new PerspectiveCamera(50, 1, 0.1, 100)]) {
+    const loads = new Loads(3);
+    loads.set([cases, { ...cases, x: 50 }, { ...cases, x: 80, fill: 11 }]);
+    const full = triangles(loads);
+    const pan = (x: number) => {
+      camera.position.set(x, 2, 13);
+      camera.updateMatrixWorld();
+      loads.setDetail(true, 6, camera);
+    };
+    pan(1);
+    expect(triangles(loads)).toBe(full - (39 + 7) * 12);
+    const boxes = meshes(loads).find(m => m.count === 45)!;
+    const version = boxes.instanceMatrix.version;
+    pan(1.1);
+    expect(boxes.instanceMatrix.version).toBe(version);
+    pan(50);
+    expect(boxes.count).toBe(45);
+    expect(boxes.instanceMatrix.version).toBeGreaterThan(version);
+    pan(80);
+    expect(boxes.count).toBe(13);
+    loads.setDetail(false, 6, camera);
+    expect(triangles(loads)).toBe(full);
+    loads.setDetail(true, 6, camera);
+    loads.set([{ ...cases, x: 80 }]);
+    expect(boxes.count).toBe(40);
+    pan(1);
+    expect(boxes.count).toBe(1);
+    camera.lookAt(80, 2, 3);
+    camera.updateMatrixWorld();
+    loads.setDetail(true, 6, camera);
+    expect(boxes.count).toBe(40);
+  }
 });

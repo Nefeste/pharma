@@ -657,7 +657,14 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
             </Row>
             <Row k={T.card.where}>
               {placeText(c.where, plant)}
-              {lot ? (
+              {c.holds ? '' : ` · ${T.card.containers(c.containers)}`}
+            </Row>
+            {hud.lab.open && c.why.length > 0 && (
+              <Row k={T.card.why}>
+                <span data-test="card-reason">{whyText(c.why[0], start)}</span>
+              </Row>
+            )}
+            {lot ? (
               <Row k={T.card.supplier}>
                 {supplierText(lot.supplier)}
                 {lot.contract ? ` · ${lot.list ? T.card.byContractList(lot.contract) : T.card.byContract(lot.contract)}` : ''}
@@ -679,8 +686,6 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
                 </span>
               </Row>
             ) : null}
-            {c.holds ? '' : ` · ${T.card.containers(c.containers)}`}
-            </Row>
             {c.holds ? <Row k={T.card.holdsLabel}>{holdsText(c.holds, c.containers, mat?.unit)}</Row> : null}
             {lot && mat ? (
               <>

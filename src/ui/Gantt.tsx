@@ -19,6 +19,7 @@ import type { Thing } from '../sim/views';
 import { assetClass, assetName, unfitText, workName } from './assets';
 import { db } from './db';
 import { SymbolIcon } from './Symbol';
+import { Recovery } from './Recovery';
 import { Jobs } from './Jobs';
 import { Launch } from './Launch';
 import { Forecast } from './Forecast';
@@ -313,6 +314,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
   const lineNo = (id: string) => v.rows.filter(r => r.kind === 'line').findIndex(r => r.id === id) + 1;
   const rowName = (id: string) => (roomType.has(id) ? roomName(id) : T.gantt.line(lineNo(id)));
   const p = hud.plan;
+  const stale = p.key !== draftKey(g.draft, g.urgent, g.drop, g.routes ?? []) || (p.at !== undefined && p.at !== hud.t);
   // помещение единицы черновика маршрута (Б7г) — по выбору единиц окна
   const roomOfUnit = (batch: string, k: number, unit: string) => {
     const o = Object.values(v.routable[batch] ?? {}).find(x => x.k === k);
@@ -334,6 +336,9 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
           <button type="button" className={g.tab === 'launch' ? 'on' : ''} onClick={() => actions.ganttTab('launch')} aria-pressed={g.tab === 'launch'} data-test="gantt-tab-launch">
             {T.launch.tab}
           </button>
+          <button type="button" className={g.tab === 'recovery' ? 'on' : ''} onClick={() => actions.ganttTab('recovery')} aria-pressed={g.tab === 'recovery'} data-test="gantt-tab-recovery">
+            {T.recovery.tab}
+          </button>
           {fcOn ? (
             <button type="button" className={g.tab === 'forecast' ? 'on' : ''} onClick={() => actions.ganttTab('forecast')} aria-pressed={g.tab === 'forecast'} data-test="gantt-tab-forecast">
               {T.fc.tab}
@@ -351,7 +356,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
         </button>
       </div>
       <div className="gperiod">
-        <span className="muted">{g.tab === 'jobs' ? T.jobs.question : g.tab === 'launch' ? T.launch.question : g.tab === 'forecast' ? T.fc.question : g.tab === 'mrp' ? T.mrp.question : T.gantt.question}</span>
+        <span className="muted">{g.tab === 'recovery' ? T.recovery.question : g.tab === 'jobs' ? T.jobs.question : g.tab === 'launch' ? T.launch.question : g.tab === 'forecast' ? T.fc.question : g.tab === 'mrp' ? T.mrp.question : T.gantt.question}</span>
         <span className="grow" />
         {!g.tab && (
         <span className="filters">
@@ -373,8 +378,9 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
         </span>
         )}
       </div>
+      {(g.tab !== 'recovery' || !!(g.draft.length || g.drop.length || g.urgent.length || g.routes?.length || p.running)) &&
       <div className="gdraft" data-test="gantt-draft">
-        {mine ? (
+        {mine && g.tab !== 'recovery' ? (
           <span className="upick">
             <button type="button" className={pick ? 'on' : ''} onClick={() => setPick(!pick)} title={T.urgent.hint} data-test="urgent-open">
               {T.urgent.button}
@@ -434,8 +440,10 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
             {T.plan.run}
           </button>
         )}
-      </div>
-      {g.tab === 'jobs' ? (
+      </div>}
+      {g.tab === 'recovery' ? (
+        <Recovery hud={hud} actions={actions} v={v} stale={stale} materials={fcOn} whyText={whyText} />
+      ) : g.tab === 'jobs' ? (
         <Jobs hud={hud} actions={actions} jobs={v.jobs} mine={mine} items={items} />
       ) : g.tab === 'launch' ? (
         v.launch ? (
@@ -583,7 +591,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
       </div>
         </>
       )}
-      {p.running || p.error || p.sums.some(Boolean) ? <PlanSum p={p} start={start} stale={p.key !== draftKey(g.draft, g.urgent, g.drop, g.routes ?? [])} rowName={rowName} lineNo={lineNo} /> : null}
+      {(g.tab !== 'recovery' || g.draft.length || p.running) && (p.running || p.error || p.sums.some(Boolean)) ? <PlanSum p={p} start={start} stale={stale} rowName={rowName} lineNo={lineNo} /> : null}
       {g.drag && tip ? (
         <div className="gtip panel" style={{ left: Math.min(tip.x + 14, window.innerWidth - 380 * uiK()) / uiK(), top: (tip.y + 14) / uiK() }} data-test="gtip">
           <div>
@@ -686,7 +694,7 @@ function PlanSum({ p, start, stale, rowName, lineNo }: { p: PlanRun; start: Ymd;
       <div className="phead">
         <b>{T.plan.title}</b>
         {p.at !== undefined && first ? <span className="muted">{T.plan.at(whenText(start, p.at), first.days, first.seeds)}</span> : null}
-        {stale && first ? <span className="warn">{T.plan.stale}</span> : null}
+        {stale && first ? <span className="warn">{T.recovery.stale}</span> : null}
       </div>
       {p.error ? (
         <div className="bad" title={p.error}>

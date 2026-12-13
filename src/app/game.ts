@@ -1414,6 +1414,22 @@ export class Game {
       if (!g.open) this.actions.toggleGantt();
       else this.sendViews();
     },
+    recoverBatch: batch => {
+      const g = this.store.get().gantt;
+      this.store.set({ gantt: { ...g, recoverBatch: batch, view: g.view && { ...g.view, recovery: undefined } } });
+      this.sendViews();
+    },
+    recoverDraft: () => {
+      const h = this.store.get();
+      const g = h.gantt;
+      const preview = g.view?.recovery?.preview;
+      if (!g.open || g.tab !== 'recovery' || !holds(h, 'production') || !preview || g.view?.now !== h.t ||
+          g.draft.length || g.drop.length || g.urgent.length || g.routes?.length || g.drag) return;
+      const { change, proposed } = preview;
+      if (proposed.kit === undefined || proposed.end === undefined || change.notBefore < h.t) return;
+      this.store.set({ gantt: { ...g, recoverBatch: change.batch, draft: [change] } });
+      this.sendViews();
+    },
     ganttTab: tab => {
       const g = this.store.get().gantt;
       this.store.set({ gantt: { ...g, tab } });
@@ -2072,7 +2088,7 @@ export class Game {
       ...(h.gantt.drop.length > 0 ? { drop: [...h.gantt.drop] } : {}),
       ...((h.gantt.routes ?? []).length > 0 ? { routes: [...h.gantt.routes!] } : {}),
     };
-    if (h.gantt.open) list.push({ id: 'gantt', view: 'gantt', ...this.ganttWindow(h.gantt.from, h.gantt.days), ...draft, ...(h.gantt.tab === 'launch' ? { launch: true as const } : {}), ...(h.gantt.tab === 'forecast' ? { forecast: h.gantt.fcKey ? { key: h.gantt.fcKey } : {} } : {}) });
+    if (h.gantt.open) list.push({ id: 'gantt', view: 'gantt', ...this.ganttWindow(h.gantt.from, h.gantt.days), ...draft, ...(h.gantt.tab === 'recovery' ? { recovery: h.gantt.recoverBatch ?? '' } : {}), ...(h.gantt.tab === 'launch' ? { launch: true as const } : {}), ...(h.gantt.tab === 'forecast' ? { forecast: h.gantt.fcKey ? { key: h.gantt.fcKey } : {} } : {}) });
     if (h.gantt.open && h.gantt.drag) list.push({ id: 'ghost', view: 'ghost', ...h.gantt.drag, ...draft });
     // вкладка «Материалы» (Б6д) — свой вид: потребность в материалах дорога, её собирают не чаще раза в секунду
     if (h.gantt.open && h.gantt.tab === 'mrp') list.push({ id: 'mrp', view: 'mrp' });

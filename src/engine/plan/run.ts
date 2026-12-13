@@ -6,7 +6,7 @@ import { DAY, momentOf } from '../core/calendar';
 import { P_ONE } from '../core/rng';
 import { apply } from '../engine';
 import { MODED, modeOf } from '../heads';
-import { kpiSnapshot, otIn } from '../kpi';
+import { kpiPick, kpiSnapshot, otIn, sincePeriod } from '../kpi';
 import { oee, type Switches, switchesOf } from '../lean';
 import { planOf } from '../plant';
 import type { Command, HeadsState, LineDay, PlantState } from '../types';
@@ -31,6 +31,8 @@ export interface SeedOut {
   /** серии, ещё не решённые к снимку: когда балк, когда упакована, когда выпущена или отклонена — если в горизонте */
   batches: { batch: string; bulk?: number; packed?: number; released?: number; rejected?: true }[];
   cash: number;
+  /** Маржинальный доход отгрузок по правилам показателя продаж, копейки. */
+  margin?: number;
   /** OEE линий за горизонт — ключевой машины, доли 1/10 000 */
   lines: { line: string; oee?: number }[];
   /** доля горизонта под стадиями — по помещениям, под упаковкой — по линиям, доли 1/10 000 */
@@ -104,11 +106,13 @@ function measure(db: ContentDb, c: PlantState, from: number, to: number, seed: n
   const rooms = new Set(plan.plant.rooms.filter(r => types.has(r.type)).map(r => r.id));
   const all = switchesOf(days);
   const snap = kpiSnapshot(db, c);
+  const { margin } = kpiPick(db, c, sincePeriod(c, from), ['margin']);
   return {
     seed,
     orders,
     batches,
     cash: c.cash.balance,
+    ...(margin !== undefined ? { margin } : {}),
     lines: plan.plant.lines.map(l => {
       const o = horizonOee(days.flatMap(d => (d.lines[l.id] ? [d.lines[l.id]] : [])));
       return { line: l.id, ...(o !== undefined ? { oee: o } : {}) };
@@ -221,8 +225,41 @@ export function pairedDelay(batch: string, original: readonly Pick<SeedOut, 'see
   return { batch, pairs, missing, range: missing.length ? null : range(pairs.map(p => p.delay)) ?? null };
 }
 
+type Outcome = Pick<SeedOut, 'seed' | 'orders' | 'cash' | 'margin' | 'ot'>;
+
+/** Эффект правки. Одинаковое число срывов может скрыть обмен одного заказа на другой. */
+export function pairedImpact(before: readonly Outcome[], after: readonly Outcome[]) {
+  const other = new Map(after.map(x => [x.seed, x]));
+  if (!before.length || other.size !== after.length || before.length !== after.length ||
+      new Set(before.map(x => x.seed)).size !== before.length) return undefined;
+  const orders = before[0].orders.filter(o => o.known).map(o => ({
+    order: o.order, customer: o.customer, due: o.due, saved: 0, lost: 0,
+  }));
+  const cash: number[] = [], margin: number[] = [], overtime: number[] = [];
+  for (const a of before) {
+    const b = other.get(a.seed);
+    if (!b) return undefined;
+    cash.push(b.cash - a.cash);
+    overtime.push(b.ot - a.ot);
+    if (a.margin !== undefined && b.margin !== undefined) margin.push(b.margin - a.margin);
+    const left = a.orders.filter(o => o.known);
+    const right = b.orders.filter(o => o.known);
+    if (left.length !== orders.length || right.length !== orders.length) return undefined;
+    for (const row of orders) {
+      const x = left.find(o => o.order === row.order);
+      const y = right.find(o => o.order === row.order);
+      if (!x || !y || x.due !== row.due || y.due !== row.due) return undefined;
+      if (!x.ok && y.ok) row.saved++;
+      if (x.ok && !y.ok) row.lost++;
+    }
+  }
+  return { orders, cash: range(cash)!, overtime: range(overtime)!,
+    margin: margin.length === before.length ? range(margin) : undefined };
+}
+
 /** Итог варианта по зёрнам. */
 export interface RunSum {
+  impact?: ReturnType<typeof pairedImpact> & { delay?: Range | null };
   seeds: number;
   days: number;
   /** заказы снимка со сроком в горизонте: в скольких зёрнах сорвётся; по сроку */

@@ -238,3 +238,43 @@ export async function c1Part({ browser, port, out, ok, fail, errors, requests, q
   await lister.close();
   ok(`Сценарий 1: ${shots.length} снимков → ${join(out, 'c1.png')}`);
 }
+
+// Снимок за минуту до планёрки восьмого дня создаёт tools/bench/first-week.ts --held <файл>.
+export async function c1WeekPart({ browser, port, out, ok, fail, errors, requests, q }) {
+  if (!process.env.C1_SAVE) throw new Error('Укажите C1_SAVE для проверки удержанной серии');
+  const save = readFileSync(process.env.C1_SAVE, 'utf8');
+  const { ctx, page } = await openGame({ browser, port, errors, requests, q, scn: 'scn.c1' });
+  const ui = name => page.locator('[data-test="' + name + '"]');
+  const shot = name => page.screenshot({ path: join(out, 'c1-week-' + name + '.png'), animations: 'disabled' });
+  try {
+    const s = steps(page, {});
+    await s.seats(['director']);
+    await ui('letter').waitFor();
+    await page.click('.letters .close');
+    const error = await page.evaluate(json => window.__game.client.load(json), save);
+    if (error) throw new Error(error);
+    await ui('until-morning').click();
+    await ui('morning-held').waitFor();
+    const when = await s.clock();
+    if (!/20 сентября 2027 08:00/.test(when)) throw new Error(when);
+    const row = ui('morning-held');
+    if (!(await row.innerText()).includes('PA0090927')) throw new Error(await row.innerText());
+    await row.scrollIntoViewIfNeeded();
+    await shot('held');
+    await row.locator('[data-test=lever-batch] button').click();
+    await ui('release-release').waitFor();
+    if (!await ui('release-release').isEnabled()) throw new Error('Директор не может вернуться к решению');
+    await shot('decision');
+    await page.keyboard.press('Escape');
+    await ui('goals-open').click();
+    const goal = page.locator('[data-goal=released] progress');
+    if (await goal.getAttribute('value') !== '4' || await goal.getAttribute('max') !== '12') throw new Error('Цель выпуска');
+    await shot('goals');
+    ok('Планёрка 20 сентября, удержанная PA0090927, повторное решение доступно, выпуск 4 из 12');
+  } catch (error) {
+    await shot('error');
+    fail(String(error));
+  } finally {
+    await ctx.close();
+  }
+}

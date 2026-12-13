@@ -3,7 +3,7 @@ import { compareFlow, type FlowInput } from '../../src/engine/plan/flow';
 import { netSales, type SalesPlan } from '../../src/engine/plan/sales';
 
 // Три условных шестичасовых смены, окна отгрузки 2, 3 и 4 приходятся на их концы.
-const plan: SalesPlan = {
+export const plan: SalesPlan = {
   salesVersion: 'flow-1',
   items: ['A', 'B'].map(sku => ({ sku, staff: [true, true, true], cost: [40, 40, 40] })),
   demand: [

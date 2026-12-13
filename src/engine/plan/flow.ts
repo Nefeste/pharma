@@ -23,7 +23,7 @@ export interface FlowInput {
   holdingCost: number;
 }
 
-interface Slot {
+export interface Slot {
   job: FlowJob;
   from: number;
   start: number;
@@ -33,7 +33,7 @@ interface Slot {
 }
 type Wait = 'line' | 'closed' | 'shift' | 'operator' | 'setter' | 'planned';
 
-function validate(p: FlowInput) {
+export function validateFlow(p: FlowInput) {
   const n = p.line.length;
   const amount = (v: number) => Number.isInteger(v) && v >= 0 && v <= 1_000_000_000;
   if (!n || n > 18 || !Number.isInteger(p.hours) || p.hours < 1 || n % p.hours ||
@@ -89,7 +89,7 @@ function requested(p: FlowInput, cap: Hours[]) {
 
 // Сотрудник должен быть доступен весь интервал. Линия одна, следующее назначение начинается
 // только после конца текущего. При нескольких равноценных людях берём первого в списке.
-function place(p: FlowInput, job: FlowJob, from: number, format: string): Slot | Wait {
+export function placeFlow(p: FlowInput, job: FlowJob, from: number, format: string): Slot | Wait {
   const start = from + Number(format !== job.format);
   const to = start + job.work;
   if (to > (Math.floor(from / p.hours) + 1) * p.hours) return 'shift';
@@ -103,7 +103,7 @@ function place(p: FlowInput, job: FlowJob, from: number, format: string): Slot |
   return { job, from, start, to, setter, operator };
 }
 
-function outcome(j: FlowJob, to: number) {
+export function flowOutcome(j: FlowJob, to: number) {
   const status = to > j.due ? 'late' : to + j.shelf < j.due ? 'expired' : 'sold';
   const stockHours = Math.min(j.shelf, Math.max(0, j.due - to));
   return { status, stockHours, revenue: status === 'sold' ? j.price : 0 };
@@ -117,7 +117,7 @@ function score(p: FlowInput, cap: Hours[], slots: Slot[]) {
     add(demand[Math.floor(from / p.hours)], j, start - from);
     setups += start - from;
     cost += j.cost;
-    const row = outcome(j, to);
+    const row = flowOutcome(j, to);
     stockHours += row.stockHours;
     revenue += row.revenue;
     if (row.status === 'sold') continue;
@@ -144,12 +144,12 @@ function explain(p: FlowInput, candidate: Candidate | null) {
     for (let h = j.ready; h < s.from; h++) {
       const busy = slots.find(other => other.from <= h && h < other.to);
       if (busy) format = busy.job.format;
-      const slot = busy ? 'line' : place(p, j, h, format);
+      const slot = busy ? 'line' : placeFlow(p, j, h, format);
       const reason = typeof slot === 'string' ? slot : 'planned';
       waits[reason]++;
       reasons[reason] = (reasons[reason] ?? 0) + 1;
     }
-    const row = outcome(j, s.to);
+    const row = flowOutcome(j, s.to);
     const setupCost = (s.start - s.from) * p.setupCost;
     const holding = row.stockHours * p.holdingCost;
     return { id: j.id, sale: j.sale, ...s, ...row, reasons, cost: j.cost, setupCost, holding,
@@ -161,7 +161,7 @@ function explain(p: FlowInput, candidate: Candidate | null) {
 
 /** Все последовательности и моменты запуска на малой сетке. Невыполнимые договоры не снимаем. */
 export function compareFlow(p: FlowInput) {
-  validate(p);
+  validateFlow(p);
   const cap = capacity(p);
   const stack: Slot[] = [];
   let fifo: Candidate | null = null, fixed: Candidate | null = null;
@@ -187,7 +187,7 @@ export function compareFlow(p: FlowInput) {
       if (used & (1 << i)) continue;
       const job = p.jobs[i];
       for (let h = Math.max(from, job.ready); h <= p.line.length - remaining; h++) {
-        const slot = place(p, job, h, format);
+        const slot = placeFlow(p, job, h, format);
         if (typeof slot === 'string') continue;
         stack.push(slot);
         visit(slot.to, job.format, used | (1 << i));

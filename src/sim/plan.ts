@@ -7,6 +7,7 @@
 import type { ContentDb } from '../content/types';
 import { batchNo } from '../engine/batchno';
 import { DAY, daysFromCivil, HOUR } from '../engine/core/calendar';
+import { validRecovery } from '../engine/plan/recoveryDraft';
 import { editInFrozen, frozenEdge, priceOf } from '../engine/plan/price';
 import { frozenOf } from '../engine/planner';
 import { MES, roomWork, washWork } from '../engine/mes';
@@ -40,6 +41,7 @@ export interface GanttQuery {
   /** вкладка «План запуска» открыта (Б6б): собрать и его */
   launch?: true;
   combo?: RecoveryPlan;
+  savedPlans?: RecoveryPlan[];
   /** Восстановление. Пустая строка — первый доступный кандидат. */
   recovery?: string;
   signal?: Signal;
@@ -110,6 +112,7 @@ export interface GanttView {
   assets: Record<string, AssetInfo>;
   /** задания на серию и заказы без покрытия (Б6а) — по прогону с черновиком */
   jobs: Jobs;
+  eligible?: string[];
   combined?: ReturnType<typeof combinedView>;
   recovery?: RecoveryView;
   /** план запуска (Б6б) — с черновиком; только когда открыта его вкладка */
@@ -312,6 +315,7 @@ export function ganttView(db: ContentDb, s: PlantState, q: GanttQuery): GanttVie
     routable: routableAll(db, s, ids),
     assets,
     jobs,
+    ...(q.savedPlans ? { eligible: q.savedPlans.filter(p => validRecovery(db, s, p)).map(p => JSON.stringify(p)) } : {}),
     ...(q.combo && !changed ? { combined: combinedView(db, s, base, jobs, q.combo) } : {}),
     ...(recovery ? { recovery } : {}),
     ...(launch ? { launch } : {}),

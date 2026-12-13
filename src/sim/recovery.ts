@@ -1,9 +1,11 @@
 // Восстановление в кампании. Переносы до комплектовки и ускорение поставок.
 // Даты из журнала и прогноза. Изменяемый завод и данные двойника сюда не передаются.
-import type { ContentDb } from '../content/types';
-import { DAY } from '../engine/core/calendar';
+import { type ContentDb, DEPTS } from '../content/types';
+import { DAY, momentOf } from '../engine/core/calendar';
 import { type Change, type Forecast, forecast } from '../engine/plan/schedule';
-import { fastOffer, validRecovery } from '../engine/plan/recoveryDraft';
+import { partType, wearAt } from '../engine/maint';
+import { pendingOf, rosterFrom, scheduleOn } from '../engine/shifts';
+import { emptyRecovery, fastOffer, spareBalance, validRecovery } from '../engine/plan/recoveryDraft';
 import { editInFrozen, priceOf } from '../engine/plan/price';
 import type { PlantState, RecoveryPlan } from '../engine/types';
 import { disruptionOf, type Signal } from './disruption';
@@ -90,11 +92,14 @@ export type RecoveryView = ReturnType<typeof recoveryView>;
 // В отличие от прогона здесь нет ни платежей, ни хода времени.
 export function combinedView(db: ContentDb, s: PlantState, base: Forecast, jobs: Jobs, plan: RecoveryPlan) {
   const key = JSON.stringify(plan);
-  if (!validRecovery(db, s, plan)) return { key, valid: false as const };
+  if (plan.at !== s.t || !emptyRecovery(plan) && !validRecovery(db, s, plan)) return { key, valid: false as const };
   const { shifts, fast } = plan;
   const pos = { ...s.pos };
   for (const x of fast) pos[x.po] = { ...pos[x.po], eta: x.eta };
-  const next = forecast(db, { ...s, pos }, shifts);
+  const policy = { ...s.policy };
+  const edits = plan.measures ?? [];
+  for (const m of edits) if (m.kind === 'overtime') policy[m.dept] = m.mode;
+  const next = forecast(db, { ...s, pos, policy }, shifts);
   const after = jobsOf(db, s, next);
   const first = bounds(db, s, base);
   const second = bounds(db, s, next);
@@ -116,7 +121,26 @@ export function combinedView(db: ContentDb, s: PlantState, base: Forecast, jobs:
     return x ? [{ offer: x, supplier: po.supplier, materials: po.lines.map(l => l.material) }] : [];
   });
   const edit = { changes: shifts };
-  return { key, valid: true as const, available, offers, dates, later,
+  const day = momentOf(s.start, s.t).day;
+  const roles = [...new Set(db.scenarios[s.scenario].staff.map(x => x.role))].filter(id => !db.roles[id].same);
+  const people = Object.values(s.people).filter(p => !p.quit).map(p => ({
+    person: p.id, tab: p.tab, role: p.role, current: scheduleOn(p, day),
+    transfer: !pendingOf(s, p) && !edits.some(m => m.kind === 'roster' && m.person === p.id),
+    roles: edits.some(m => m.kind === 'also' && m.person === p.id) ? [] : roles.filter(id => id !== p.role && !p.also?.includes(id)),
+  }));
+  const hours = DEPTS.filter(d => !edits.some(m => m.kind === 'overtime' && m.dept === d))
+    .map(dept => ({ dept, from: s.policy[dept] }));
+  const balance = spareBalance(db, s, edits);
+  const parts = Object.values(s.parts).flatMap(pt => {
+    if (pt.state !== 'ok' || pt.task || pt.plan) return [];
+    const type = partType(db, pt);
+    const { machine, type: part, of, installed } = pt;
+    const selected = edits.some(m => m.kind === 'maintain' && m.machine === machine && m.part === part);
+    const free = balance.get(type.spare) ?? 0;
+    if (!selected && free < 1) return [];
+    return [{ machine, part, of, installed, spare: type.spare, free, selected, duration: type.replace, wear: wearAt(type, pt.done) }];
+  }).sort((a, b) => b.wear - a.wear);
+  return { key, valid: true as const, available, offers, dates, later, people, hours, parts, transferDay: rosterFrom(day),
     fee: fast.reduce((total, x) => total + x.fee, 0),
     price: editInFrozen(db, s, edit) ? priceOf(db, s, base, next, edit) : undefined,
     before: jobs.uncovered, after: after.uncovered, estimated: after.tail !== undefined && after.pub !== undefined };

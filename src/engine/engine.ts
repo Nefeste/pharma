@@ -320,6 +320,16 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
       // комплектовку, иначе первое задание может занять ресурс следующего.
       if (!validRecovery(db, s, plan)) return [{ kind: 'refused', cmd: cmd.kind, why: 'planChanged' }];
       const notices: Notice[] = [];
+      // Все распоряжения принимаются до общей раздачи работ. Допуск к новой
+      // профессии появится только после обычного обучения и проверки.
+      for (const m of plan.measures ?? []) {
+        switch (m.kind) {
+          case 'also': alsoCommand(db, s, { kind: 'also', person: m.person, role: m.role, on: true, by: 'player' }, notices); break;
+          case 'roster': rosterCommand(db, s, { kind: 'roster', person: m.person, shift: m.shift, by: 'player' }, notices); break;
+          case 'overtime': overtimeCommand(s, { kind: 'overtime', dept: m.dept, mode: m.mode, by: 'player' }, notices); break;
+          case 'maintain': maintainCommand(db, s, { kind: 'maintain', machine: m.machine, part: m.part }, notices); break;
+        }
+      }
       for (const { po } of plan.fast) expediteCommand(db, s, { kind: 'expedite', po, by: 'player' }, notices);
       for (const { batch, notBefore } of plan.shifts) {
         const edit = { changes: [{ batch, notBefore }] };

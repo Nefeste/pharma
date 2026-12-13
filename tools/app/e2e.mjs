@@ -59,7 +59,7 @@
 // «Вывоз отходов». Ошибок в консоли и запросов наружу нет. Снимки — tools/app/out/e2e*.png. Первая неделя
 // (docs/specs/2026-10-vertical-slice.md): путь новичка от «Кем вы будете» до «За эту игру» на планёрке 8 сентября в
 // чистом окне — tools/app/e2e-week.mjs.
-//   node tools/app/e2e.mjs [--q low|medium|high] [--headed] [--port 8094] [--only main|week|memo|capa|jobs|launch|forecast|sop|mrp|edits|build|equip|sources|portfolio|c1|c1-week|recovery|incidents|combined|hud] [--long 1]
+//   node tools/app/e2e.mjs [--q low|medium|high] [--headed] [--port 8094] [--only main|week|memo|capa|jobs|launch|forecast|sop|mrp|edits|build|equip|sources|portfolio|c1|c1-week|recovery|incidents|combined|options|hud] [--long 1]
 import { chromium } from 'playwright-core';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -76,6 +76,7 @@ import { c2Part } from './e2e-c2.mjs';
 import { c3Part } from './e2e-c3.mjs';
 import { c4Part } from './e2e-c4.mjs';
 import { shiftPart } from './e2e-shift.mjs';
+import { optionsPart } from './e2e-options.mjs';
 import { combinedPart } from './e2e-combined.mjs';
 import { incidentsPart } from './e2e-incidents.mjs';
 import { recoveryPart } from './e2e-recovery.mjs';
@@ -340,6 +341,7 @@ try {
   if (only === '' || only === 'c3') await c3Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1'), long: arg('long', '') === '1' });
   if (only === '' || only === 'c4') await c4Part({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === '' || only === 'shift') await shiftPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
+  if (only === 'options') await optionsPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === 'combined') await combinedPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === 'incidents') await incidentsPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === 'recovery') await recoveryPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });

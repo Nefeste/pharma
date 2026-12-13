@@ -29,7 +29,7 @@ import { draftKey } from './draft';
 import { actLabel, actOf, actOn } from './memo';
 import { policyText } from './policy';
 import { priceLine } from './price';
-import { type Actions, combinedReady, type GanttDays, type Hud, PLAN_RUN, type PlanRun } from './store';
+import { type Actions, combinedReady, hasDecisions, type GanttDays, type Hud, PLAN_RUN, type PlanRun } from './store';
 
 /** Шаг срока, куда тянут: 15 минут; стрелка с Shift — час. */
 const SNAP = 15 * 60;
@@ -315,6 +315,8 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
   const rowName = (id: string) => (roomType.has(id) ? roomName(id) : T.gantt.line(lineNo(id)));
   const p = hud.plan;
   const ready = !g.combo || combinedReady(hud);
+  const currentComparison = !p.comparison || p.comparison.plans.every(x => v.eligible?.includes(JSON.stringify(x.plan)));
+  const canApply = ready && (!g.combo || hasDecisions(g.combo));
   const stale = !ready || p.key !== (g.combo ? JSON.stringify(g.combo) : draftKey(g.draft, g.urgent, g.drop, g.routes ?? [])) || (p.at !== undefined && p.at !== hud.t);
   // помещение единицы черновика маршрута (Б7г) — по выбору единиц окна
   const roomOfUnit = (batch: string, k: number, unit: string) => {
@@ -407,7 +409,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
           </span>
         ) : null}
         {g.combo ? <>
-          <button type="button" onClick={() => actions.approveDraft()} disabled={!ready} data-test="draft-approve">{T.recovery.approveAll}</button>
+          <button type="button" onClick={() => actions.approveDraft()} disabled={!canApply} data-test="draft-approve">{T.recovery.approveAll}</button>
           <button type="button" onClick={() => actions.resetDraft()} data-test="draft-reset">{T.plan.reset}</button>
         </> : g.draft.length + g.urgent.length + g.drop.length + (g.routes ?? []).length > 0 ? (
           <>
@@ -440,7 +442,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
           </>
         ) : (
           // поток прогона один на расписание и политики (Б5г): пока идёт прогон политик, этот ждёт
-          <button type="button" className="on" disabled={!ready || hud.policies.run.running} onClick={() => actions.runPlan()} title={hud.policies.run.running ? T.plan.busyPolicies : T.plan.runHint(PLAN_RUN.days, PLAN_RUN.seeds)} data-test="plan-run">
+          <button type="button" className="on" disabled={!canApply || hud.policies.run.running} onClick={() => actions.runPlan()} title={hud.policies.run.running ? T.plan.busyPolicies : T.plan.runHint(PLAN_RUN.days, PLAN_RUN.seeds)} data-test="plan-run">
             {T.plan.run}
           </button>
         )}
@@ -595,7 +597,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
       </div>
         </>
       )}
-      {(g.combo ? ready : g.tab !== 'recovery' || g.draft.length || p.running) && (p.running || p.error || p.sums.some(Boolean)) ? <PlanSum p={p} start={start} stale={stale} rowName={rowName} lineNo={lineNo} /> : null}
+      {(g.combo ? ready && currentComparison : g.tab !== 'recovery' || g.draft.length || p.running) && (p.running || p.error || p.sums.some(Boolean)) ? <PlanSum p={p} start={start} stale={stale} rowName={rowName} lineNo={lineNo} /> : null}
       {g.drag && tip ? (
         <div className="gtip panel" style={{ left: Math.min(tip.x + 14, window.innerWidth - 380 * uiK()) / uiK(), top: (tip.y + 14) / uiK() }} data-test="gtip">
           <div>
@@ -670,7 +672,7 @@ function switchCell(what: 'major' | 'changes', n: Range, sec: Range, was?: { n: 
 function PlanSum({ p, start, stale, rowName, lineNo }: { p: PlanRun; start: Ymd; stale: boolean; rowName: (id: string) => string; lineNo: (id: string) => number }) {
   const sums: (RunSum | undefined)[] = Array.from({ length: Math.max(1, p.variants) }, (_, i) => p.sums[i]);
   const first = sums.find((x): x is RunSum => !!x);
-  const head = [T.plan.now, T.plan.draftCol].slice(0, sums.length);
+  const head = p.comparison ? [T.plan.now, ...p.comparison.plans.map(r => r.name)] : [T.plan.now, T.plan.draftCol].slice(0, sums.length);
   const label = (id: string) => {
     const b = p.batches[id];
     return b?.code ? T.gantt.batch(b.code) : b ? T.gantt.order(b.n) : id;
@@ -693,6 +695,15 @@ function PlanSum({ p, start, stale, rowName, lineNo }: { p: PlanRun; start: Ymd;
   const active = ids.filter(id => sums.some(s => s && (batchOf(s, id)?.bulkIn || batchOf(s, id)?.releasedIn || batchOf(s, id)?.rejected)));
   const beyond = ids.filter(id => !active.includes(id));
   const base = sums[0];
+  const deltaRow = (label: string, metric: 'cash' | 'margin' | 'overtime') => <tr>
+    <td>{label}</td>
+    {cells((_, i) => {
+      const range = p.comparison?.impacts[i]?.[metric];
+      if (!range) return i ? T.recovery.unknown : '—';
+      const n = range[1];
+      return metric === 'overtime' ? (n < 0 ? '−' : n ? '+' : '') + durText(Math.abs(n)) : money(n, true);
+    })}
+  </tr>;
   return (
     <div className="gplan" data-test="plan">
       <div className="phead">
@@ -711,15 +722,23 @@ function PlanSum({ p, start, stale, rowName, lineNo }: { p: PlanRun; start: Ymd;
           <thead>
             <tr>
               <th />
-              {head.map(h => (
-                <th key={h}>{h}</th>
+              {head.map((h, i) => (
+                <th key={i}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             <tr className="sec">
-              <td colSpan={sums.length + 1}>{T.plan.orders}</td>
+              <td colSpan={sums.length + 1}>{p.comparison ? T.recovery.compared : T.plan.orders}</td>
             </tr>
+            {p.comparison && <>
+              <tr data-test="compare-fees"><td>{T.recovery.fee}</td>{cells((_, i) => i ? money(p.comparison!.plans[i - 1].plan.fast.reduce((total, r) => total + r.fee, 0)) : '—')}</tr>
+              {deltaRow(T.recovery.cash, 'cash')}
+              {deltaRow(T.recovery.margin, 'margin')}
+              {deltaRow(T.recovery.ot, 'overtime')}
+              <tr><td>{T.policies.metric.released}</td>{cells(s => s.released[1])}</tr>
+              <tr className="sec"><td colSpan={sums.length + 1}>{T.plan.orders}</td></tr>
+            </>}
             {first.orders.length === 0 ? (
               <tr>
                 <td colSpan={sums.length + 1} className="muted">
@@ -731,9 +750,15 @@ function PlanSum({ p, start, stale, rowName, lineNo }: { p: PlanRun; start: Ymd;
               <tr key={o.order} data-test="plan-order">
                 <td>{T.plan.order(named(db?.customers[o.customer]?.name, o.customer), dayText(momentOf(start, o.due).day))}</td>
                 {cells(
-                  s => {
+                  (s, i) => {
                     const x = s.orders.find(r => r.order === o.order);
-                    return x ? `${T.plan.fails(x.fails, s.seeds)}${x.fails > 0 && x.missing > 0 ? ` · ${T.plan.missing(x.missing)}` : ''}` : '—';
+                    if (!x) return '—';
+                    const impact = p.comparison?.impacts[i]?.orders.find(r => r.order === o.order);
+                    return <>
+                      {T.plan.fails(x.fails, s.seeds)}{x.fails > 0 && x.missing > 0 ? ' · ' + T.plan.missing(x.missing) : ''}
+                      {!!impact?.saved && <div>{T.recovery.saved} · {T.recovery.count(impact.saved, s.seeds)}</div>}
+                      {!!impact?.lost && <div className="bad">{T.recovery.lost} · {T.recovery.count(impact.lost, s.seeds)}</div>}
+                    </>;
                   },
                   s => ((s.orders.find(r => r.order === o.order)?.fails ?? 0) > 0 ? 'bad' : ''),
                 )}
@@ -760,7 +785,8 @@ function PlanSum({ p, start, stale, rowName, lineNo }: { p: PlanRun; start: Ymd;
                     <>
                       {spanOf(start, x.bulk)}
                       {x.bulkIn < s.seeds ? ` · ${T.plan.inSeeds(x.bulkIn, s.seeds)}` : ''}
-                      {i === 1 && p.impact ? shiftOf(0, p.impact.delays[id]?.[1]) : shiftOf(was, x.bulk[1])}
+                      {p.comparison && i > 0 ? shiftOf(0, p.comparison.impacts[i]?.delays[id]?.[1])
+                        : i === 1 && p.impact ? shiftOf(0, p.impact.delays[id]?.[1]) : shiftOf(was, x.bulk[1])}
                     </>
                   );
                 })}

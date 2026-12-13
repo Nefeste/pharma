@@ -29,7 +29,7 @@ export function planRun(db: ContentDb, msg: ToPlan, post: (m: FromPlan) => void)
       const sum = summarize(runs, msg.days);
       if (index === 0 && !variant.length) base = runs;
       let comparison: PlanImpact | undefined;
-      if (index === 1 && base && variant.length === 1 && (variant[0].kind === 'shift' || variant[0].kind === 'recoverPlan')) {
+      if (base && variant.length === 1 && (index === 1 && variant[0].kind === 'shift' || variant[0].kind === 'recoverPlan')) {
         const impact = pairedImpact(base, runs);
         if (impact) {
           const delays: PlanImpact['delays'] = {};

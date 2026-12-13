@@ -6,7 +6,8 @@ import type { GanttView } from '../sim/plan';
 import { DAY } from '../engine/core/calendar';
 import { priceLine } from './price';
 import { db } from './db';
-import { type Actions, type Hud, holds } from './store';
+import { MeasureRows, ResourcePicker, SavedPlans } from './RecoveryOptions';
+import { type Actions, type Hud, holds, hasDecisions } from './store';
 
 const job = (id: string) => T.gantt.order(Number(id.slice(1)));
 const sku = (id?: string) => id ? named(db?.skus[id]?.name, id) : '';
@@ -138,7 +139,9 @@ export function Recovery({ hud, actions, v, stale, materials, whyText }: {
     {view.waiting.map(w => <span key={w.id}>{job(w.id)} · {named(db?.materials[w.material]?.name, w.material)}</span>)}
     {materials && <button type="button" onClick={() => actions.ganttTab('mrp')}>{T.mrp.tab}</button>}
   </div>;
-  if (!x) return <div className="recovery">{incident}<p>{one ? t.other : g.source?.signal.event.kind === 'orderRisk' ? t.noSku : t.empty}</p>{waiting}</div>;
+  const blank = !one && holds(hud, 'director') && <button type="button" disabled={v.now !== hud.t}
+    onClick={() => actions.combineRecovery(true)} data-test="resources-open">{t.blank}{g.savedPlans?.length ? ' · ' + g.savedPlans.length : ''}</button>;
+  if (!x) return <div className="recovery">{incident}{blank}<p>{one ? t.other : g.source?.signal.event.kind === 'orderRisk' ? t.noSku : t.empty}</p>{waiting}</div>;
   const { pick, original, proposed, change } = x;
   const available = proposed.kit !== undefined && proposed.end !== undefined;
   const restore = pick.previous === change.notBefore && change.notBefore > v.now;
@@ -147,6 +150,7 @@ export function Recovery({ hud, actions, v, stale, materials, whyText }: {
   const sum = hud.plan.sums[1];
   return <div className="recovery" data-test="recovery">
     {incident}
+    <div className="recovery-wait">{blank}</div>
     <div className="recovery-grid">
       <section className="recovery-pick">
         <label htmlFor="recover-job">{t.pick}</label>
@@ -250,7 +254,7 @@ function Combined({ hud, v, actions, stale }: { hud: Hud; v: GanttView; actions:
           <span>{when(delivery.offer.from)} → {when(delivery.offer.eta)}</span>
           <button type="button" onClick={() => actions.editRecovery({ ...plan, fast: [...fast, delivery.offer] })} data-test="combined-fast">{t.expedite} · {priceText(delivery.offer.fee)}</button>
         </>}
-        {!move && !delivery && <span>{t.noMore}</span>}
+        <ResourcePicker plan={plan} x={x} actions={actions}/>
         <div className="combined-risk">
           <b>{t.load}</b>
           <Risks before={x.before} x={x} when={when}/>
@@ -258,8 +262,10 @@ function Combined({ hud, v, actions, stale }: { hud: Hud; v: GanttView; actions:
         </div>
       </section>
       <section>
+        {!hasDecisions(plan) && <span>{t.noDecisions}</span>}
         <strong data-test="combined-fee">{t.fee} · {priceText(x.fee)}</strong>
         {fast.length > 0 && <small>{t.includesFee}</small>}
+        <MeasureRows plan={plan} x={x} actions={actions}/>
         {x.dates.map(r => <div className="combined-row" key={r.batch} data-test={'combined-' + r.batch}>
           <div><b>{job(r.batch)} · {sku(r.sku)}</b>
             <div>{t.limit} · {when(r.from)} → {when(r.notBefore)}</div>
@@ -275,6 +281,7 @@ function Combined({ hud, v, actions, stale }: { hud: Hud; v: GanttView; actions:
         </div>)}
       </section>
     </div>
+    <SavedPlans hud={hud} actions={actions}/>
     {!stale && base && sum && hud.plan.impact && <>
       {event?.kind === 'orderRisk' && <b>{event.order} · {t.failed} · {failures(base)} → {failures(sum)}</b>}
       <Effect impact={hud.plan.impact} batches={shifts.map(r => r.batch)} base={base} sum={sum} start={hud.start}/>

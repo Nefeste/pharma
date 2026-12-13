@@ -2474,8 +2474,15 @@ export interface Tenure {
   to?: number;
 }
 
+export type RecoveryMeasure =
+  | { kind: 'also'; person: string; tab: number; role: Id }
+  | { kind: 'roster'; person: string; tab: number; shift: Id; current: Id; from: number }
+  | { kind: 'overtime'; dept: Dept; from: OvertimeMode; mode: OvertimeMode }
+  | { kind: 'maintain'; machine: string; part: string; installed: number; spare: Id };
+
 /** Составной черновик хранит и исходные условия каждой правки. */
 export interface RecoveryPlan {
+  measures?: RecoveryMeasure[];
   at: number;
   shifts: { batch: string; from: number; notBefore: number }[];
   fast: { po: string; from: number; eta: number; fee: number }[];

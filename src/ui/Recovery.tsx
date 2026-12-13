@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { PlanImpact, Range, RunSum } from '../engine/plan/run';
 import { durText, money, named, T, whenText } from '../i18n';
 import type { Why } from '../engine/plan/schedule';
@@ -50,6 +51,69 @@ function Effect({ base, sum, start, batch, impact: x }: { impact: PlanImpact; ba
   </section>;
 }
 
+function Incident({ hud, v, actions, materials, stale }: {
+  hud: Hud; v: GanttView; actions: Actions; materials: boolean; stale: boolean;
+}) {
+  const t = T.recovery;
+  const source = hud.gantt.source;
+  const view = v.recovery;
+  const info = view?.incident;
+  const heading = useRef<HTMLElement>(null);
+  useEffect(() => { heading.current?.focus(); }, [info?.id]);
+  if (!info || !view || !source) return null;
+  const { event, at } = source.signal;
+  const supply = event.kind === 'materialLate' || event.kind === 'poLate';
+  const crew = event.kind === 'leaveStart' || event.kind === 'left';
+  const hint = crew ? t.role : supply ? t.supply : event.kind === 'orderRisk' ? t.demand : info.line ? t.line : t.repair;
+  const [current, proposed] = hud.plan.sums;
+  const order = event.kind === 'orderRisk' && view.inDraft && !stale && current && proposed ? event.order : undefined;
+  const risk = (plan?: RunSum) => {
+    const row = plan?.orders.find(o => o.order === order);
+    return plan && row ? t.count(row.fails, plan.seeds) : t.outside;
+  };
+  const boxes = view.before.reduce((sum, r) => sum + r.short, 0);
+  const shortage = (n: number) => n ? t.boxes + ' ' + n : t.covered;
+  const names = [...info.materials.map(id => named(db?.materials[id]?.name, id)), ...info.skus.map(sku)];
+  const details = () => {
+    if (supply && materials) actions.ganttTab('mrp');
+    else if (supply) actions.go({ panel: 'ref', tab: 'partners' });
+    else if (crew) actions.go({ panel: 'ref', tab: 'people' });
+    else if (source.row.go) {
+      actions.toggleGantt();
+      actions.go(source.row.go);
+    }
+  };
+  return <>
+    <section ref={heading} tabIndex={-1} className="incident" data-test="incident">
+      <div className="incident-head">
+        <b>{whenText(hud.start, at)} · {source.row.text}</b>
+        {info.active && (supply || crew || source.row.go) &&
+          <button type="button" onClick={details} data-test="incident-details">
+            {supply ? (materials ? T.mrp.tab : T.recovery.partners) : crew ? t.staff : event.kind === 'orderRisk' ? T.top.latestMeeting : t.inspect}
+          </button>}
+      </div>
+      {info.active ? <>
+        <span>{names.length > 0 && names.join(', ') + ' · '}{hint}</span>
+        <span className="muted">{info.related.length ? t.related + ' · ' + info.related.map(job).join(', ') : t.noMatch}</span>
+      </> : <span data-test="incident-resolved">{t.resolved}</span>}
+      {order && <strong data-test="incident-risk">{t.failed} · {order} · {risk(current)} → {risk(proposed)}</strong>}
+    </section>
+    {!view.inDraft && <div className="incident-choices" aria-label={t.preview} role="group">
+      <button type="button" onClick={() => actions.toggleGantt()} data-test="incident-keep">
+        <b>{t.keep}</b><span>{t.unchangedPlan} · {shortage(boxes)}</span>
+      </button>
+      {view.options.map(o => <button type="button" key={o.key} onClick={() => actions.recoverBatch(o.key)}
+        aria-pressed={o.key === view.preview?.pick.key} data-test="incident-option" data-batch={o.batch} data-start={o.start}>
+        <b>{job(o.batch)} · {t.limit} {whenText(hud.start, o.start)}</b>
+        {o.end === undefined ? <span>{t.unknown}</span> : <>
+          <span>{t.end} · {o.was === undefined ? t.unknown : o.end < o.was ? T.plan.earlier(durText(o.was - o.end)) : o.end > o.was ? T.plan.laterBy(durText(o.end - o.was)) : t.unchangedPlan}</span>
+          <span><span className={o.later ? 'warn' : ''}>{o.later ? t.delayed + ' ' + o.later : t.noDelay}</span> · {shortage(o.short)}</span>
+        </>}
+      </button>)}
+    </div>}
+  </>;
+}
+
 export function Recovery({ hud, actions, v, stale, materials, whyText }: {
   hud: Hud; actions: Actions; v: GanttView; stale: boolean; materials: boolean; whyText: (why: Why) => string;
 }) {
@@ -57,8 +121,12 @@ export function Recovery({ hud, actions, v, stale, materials, whyText }: {
   const g = hud.gantt;
   const view = v.recovery;
   const one = g.draft.length === 1 && !g.urgent.length && !g.drop.length && !g.routes?.length;
-  if (g.urgent.length || g.drop.length || g.routes?.length || g.draft.length > 1) return <p>{t.other}</p>;
-  if (!view || one !== view.inDraft) return <p>{T.app.loading}</p>;
+  const busy = g.urgent.length || g.drop.length || g.routes?.length || g.draft.length > 1;
+  if (g.source?.existing && (one || busy)) return <p data-test="incident-existing">{g.source.row.text} · {t.existing}</p>;
+  if (busy) return <p>{t.other}</p>;
+  if (!view || one !== view.inDraft || view.incident?.id !== g.source?.signal.id) return <p>{T.app.loading}</p>;
+  const incident = <Incident hud={hud} v={v} actions={actions} materials={materials} stale={stale}/>;
+  if (view.incident && !view.incident.active && !one) return <div className="recovery">{incident}</div>;
   const x = view.preview;
   const mine = holds(hud, 'production');
   const when = (at?: number) => at === undefined ? t.unknown : whenText(hud.start, at);
@@ -67,27 +135,29 @@ export function Recovery({ hud, actions, v, stale, materials, whyText }: {
     {view.waiting.map(w => <span key={w.id}>{job(w.id)} · {named(db?.materials[w.material]?.name, w.material)}</span>)}
     {materials && <button type="button" onClick={() => actions.ganttTab('mrp')}>{T.mrp.tab}</button>}
   </div>;
-  if (!x) return <div className="recovery"><p>{one ? t.other : t.empty}</p>{waiting}</div>;
+  if (!x) return <div className="recovery">{incident}<p>{one ? t.other : g.source?.signal.event.kind === 'orderRisk' ? t.noSku : t.empty}</p>{waiting}</div>;
   const { pick, original, proposed, change } = x;
   const available = proposed.kit !== undefined && proposed.end !== undefined;
-  const restore = pick.previous !== undefined && pick.previous > v.now;
+  const restore = pick.previous === change.notBefore && change.notBefore > v.now;
+  const dayEarlier = !restore && change.notBefore > v.now;
   const changed = original.end !== undefined && proposed.end !== undefined ? proposed.end - original.end : undefined;
   const sum = hud.plan.sums[1];
   const key = (r: typeof view.before[number]) => r.order + '/' + r.sku;
   const gaps = new Map([...view.before, ...x.after].map(r => [key(r), r]));
   return <div className="recovery" data-test="recovery">
+    {incident}
     <div className="recovery-grid">
       <section className="recovery-pick">
         <label htmlFor="recover-job">{t.pick}</label>
-        <select id="recover-job" value={pick.batch} disabled={one} onChange={e => actions.recoverBatch(e.target.value)} data-test="recovery-pick">
-          {view.choices.map(c => <option key={c.batch} value={c.batch}>{job(c.batch)} · {sku(c.sku)}{c.risk ? ' · ' + t.risk : ''}</option>)}
+        <select id="recover-job" value={pick.key} disabled={one} onChange={e => actions.recoverBatch(e.target.value)} data-test="recovery-pick">
+          {view.choices.map(c => <option key={c.key} value={c.key}>{job(c.batch)} · {sku(c.sku)}{g.source ? ' · ' + when(c.start) : ''}{c.risk ? ' · ' + t.risk : ''}</option>)}
         </select>
         {pick.due !== undefined && <span>{pick.order ?? job(pick.batch)} · {when(pick.due)}</span>}
-        <b>{one ? T.plan.draftCol : restore ? t.restore : t.earlier}</b>
-        <span className="muted">{one ? t.check : restore ? t.restoreHint : t.earlyHint}</span>
+        <b>{one ? T.plan.draftCol : restore ? t.restore : dayEarlier ? t.dayEarlier : t.earlier}</b>
+        <span className="muted">{one ? t.check : restore ? t.restoreHint : dayEarlier ? t.dayHint : t.earlyHint}</span>
         {!available && <span className="warn">{t.noTime}</span>}
         {!one && (mine
-          ? <button type="button" className="on" disabled={!available || v.now !== hud.t} onClick={() => actions.recoverDraft()} data-test="recovery-add">{t.draft}</button>
+          ? <button type="button" className="on" disabled={!available || v.now !== hud.t || view.selected !== (g.recoverBatch ?? '')} onClick={() => actions.recoverDraft()} data-test="recovery-add">{t.draft}</button>
           : <span className="muted">{t.seat}</span>)}
       </section>
       <section className="recovery-dates">

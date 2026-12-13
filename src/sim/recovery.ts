@@ -1,8 +1,10 @@
 // Восстановление в кампании. Утверждённый план и один перенос до комплектовки.
 // Даты из журнала и прогноза. Изменяемый завод и данные двойника сюда не передаются.
 import type { ContentDb } from '../content/types';
+import { DAY } from '../engine/core/calendar';
 import { type Change, type Forecast, forecast } from '../engine/plan/schedule';
 import type { PlantState } from '../engine/types';
+import { disruptionOf, type Signal } from './disruption';
 import { type Jobs, jobsOf } from './jobs';
 
 function bounds(db: ContentDb, s: PlantState, f: Forecast) {
@@ -24,7 +26,7 @@ function bounds(db: ContentDb, s: PlantState, f: Forecast) {
 }
 
 export function recoveryView(db: ContentDb, s: PlantState, base: Forecast, jobs: Jobs, selected: string,
-  draft?: { change: Change; plan: Forecast; jobs: Jobs }) {
+  draft?: { change: Change; plan: Forecast; jobs: Jobs }, signal?: Signal) {
   const previous = new Map<string, number>();
   for (const { d } of s.journal) {
     if (d.kind !== 'shift') continue;
@@ -33,32 +35,51 @@ export function recoveryView(db: ContentDb, s: PlantState, base: Forecast, jobs:
   }
   const risk = new Set(jobs.uncovered.map(x => x.sku));
   const waiting = jobs.rows.filter(r => r.status === 'waiting' && r.material).map(r => ({ id: r.id, material: r.material! }));
-  const choices = jobs.rows.filter(r => r.status === 'reserved' && r.notBefore > s.t).map(r => ({
-    batch: r.id, sku: r.sku, approved: r.notBefore, due: r.due, order: r.goal?.kind === 'order' ? r.goal.order : undefined,
+  const incident = signal && disruptionOf(db, s, base, signal);
+  const related = new Set(incident?.related);
+  const order = signal?.event.kind === 'orderRisk';
+  const priority = (id: string) => Number(related.has(id));
+  const choices = jobs.rows.filter(r => r.status === 'reserved' && r.notBefore > s.t &&
+    (!order || related.has(r.id) || draft?.change.batch === r.id)).map(r => ({
+    key: r.id, start: Math.max(s.t, previous.get(r.id) ?? s.t), batch: r.id, sku: r.sku, approved: r.notBefore, due: r.due, order: r.goal?.kind === 'order' ? r.goal.order : undefined,
     risk: !!r.late || (!!r.sku && risk.has(r.sku)), previous: previous.get(r.id),
-  })).sort((a, b) => Number(b.risk) - Number(a.risk) || Number(b.previous !== undefined) - Number(a.previous !== undefined));
-  const pick = choices.find(c => c.batch === (draft?.change.batch ?? selected)) ?? (draft ? undefined : choices[0]);
-  const common = { choices, waiting, before: jobs.uncovered, inDraft: !!draft };
-  if (!pick) return { ...common, preview: undefined };
-
-  const change = draft?.change ?? { batch: pick.batch, notBefore: Math.max(s.t, pick.previous ?? s.t) };
-  const next = draft?.plan ?? forecast(db, s, [change]);
-  const after = draft?.jobs ?? jobsOf(db, s, next);
-  const first = bounds(db, s, base);
-  const second = bounds(db, s, next);
-  const later: { batch: string; delay?: number }[] = [];
-  for (const row of jobs.rows) {
-    if (row.id === pick.batch) continue;
-    const a = first.get(row.id)?.end;
-    const b = second.get(row.id)?.end;
-    if (a !== undefined && (b === undefined || b > a)) later.push({ batch: row.id, delay: b === undefined ? undefined : b - a });
+  })).sort((a, b) => priority(a.batch) - priority(b.batch) || Number(b.risk) - Number(a.risk) || Number(b.previous !== undefined) - Number(a.previous !== undefined));
+  // Один подходящий комплект. Можно не занимать склад сразу, а сдвинуть срок на сутки.
+  if (incident?.active && choices.length === 1) {
+    const c = choices[0];
+    const start = c.approved - DAY;
+    if (start > s.t && start !== c.start) choices.push({ ...c, key: c.batch + '/day', start });
   }
-  const reasons = next.why[pick.batch] ?? [];
-  const obstacle = reasons.find(w => w.why === 'repair' || w.why === 'unfit' || w.why === 'visit')
-    ?? reasons.find(w => w.why === 'hours' || w.why === 'shift' || w.why === 'room' || w.why === 'kitting');
-  const preview = { pick, change, obstacle, original: first.get(pick.batch) ?? {}, proposed: second.get(pick.batch) ?? {},
-    later, after: after.uncovered, estimated: jobs.tail !== undefined && jobs.pub !== undefined };
-  return { ...common, preview };
+  const common = { choices, waiting, before: jobs.uncovered, inDraft: !!draft, incident, selected };
+  const pick = draft ? choices.find(c => c.batch === draft.change.batch && c.start === draft.change.notBefore)
+    ?? choices.find(c => c.batch === draft.change.batch) : choices.find(c => c.key === selected) ?? choices[0];
+  const first = bounds(db, s, base);
+  function compare(pick: typeof choices[number]) {
+    const change = draft?.change ?? { batch: pick.batch, notBefore: pick.start };
+    const next = draft?.plan ?? forecast(db, s, [change]);
+    const after = draft?.jobs ?? jobsOf(db, s, next);
+    const second = bounds(db, s, next);
+    const later: { batch: string; delay?: number }[] = [];
+    for (const row of jobs.rows) {
+      if (row.id === pick.batch) continue;
+      const a = first.get(row.id)?.end;
+      const b = second.get(row.id)?.end;
+      if (a !== undefined && (b === undefined || b > a)) later.push({ batch: row.id, delay: b === undefined ? undefined : b - a });
+    }
+    const reasons = next.why[pick.batch] ?? [];
+    const obstacle = reasons.find(w => w.why === 'repair' || w.why === 'unfit' || w.why === 'visit')
+      ?? reasons.find(w => w.why === 'hours' || w.why === 'shift' || w.why === 'room' || w.why === 'kitting');
+    return { pick, change, obstacle, original: first.get(pick.batch) ?? {}, proposed: second.get(pick.batch) ?? {},
+      later, after: after.uncovered, estimated: jobs.tail !== undefined && jobs.pub !== undefined };
+  }
+  // Только из извещения, не более двух вариантов рядом. Выбранное задание считаем один раз.
+  const preview = pick && (draft || !incident || incident.active) ? compare(pick) : undefined;
+  const options = incident?.active && !draft ? choices.slice(0, 2).map(c => {
+    const x = preview?.pick === c ? preview : compare(c);
+    return { key: c.key, start: c.start, batch: c.batch, sku: c.sku, end: x.proposed.end, was: x.original.end,
+      later: x.later.length, short: x.after.reduce((total, r) => total + r.short, 0) };
+  }) : [];
+  return { ...common, preview, options };
 }
 
 export type RecoveryView = ReturnType<typeof recoveryView>;

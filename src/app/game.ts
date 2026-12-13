@@ -12,6 +12,7 @@ import { stableJson } from '../engine/core/hash';
 import { MORNING } from '../engine/engine';
 import { pointAlong } from '../engine/nav';
 import { planOf, straight } from '../engine/plant';
+import { isDisruption, type Disruption } from '../sim/disruption';
 import type { Command, DeptMode, Head, Notice } from '../engine/types';
 import type { RunSum } from '../engine/plan/run';
 import { dayText, durText, hText, type Lang, money, named, qtyText, setLang, T, whenText } from '../i18n';
@@ -209,11 +210,12 @@ export class Game {
   private noticeId = 0;
 
   // Время события фиксируем сразу, слова обновляем только при смене словаря.
-  private pushNotice(format: () => string, stop = false, go?: Go, sound?: Cue) {
+  private pushNotice(format: () => string, stop = false, go?: Go, sound?: Cue, event?: Disruption) {
     let lang = T;
     let text = format();
+    const id = ++this.noticeId;
     this.notices.unshift({
-      id: ++this.noticeId, t: this.t,
+      id, t: this.t, ...(event ? { signal: { id, at: this.t, event } } : {}),
       get text() {
         if (lang !== T) {
           lang = T;
@@ -412,6 +414,13 @@ export class Game {
       this.backToRow = undefined;
       this.selected = undefined;
       this.notices.length = 0;
+      const g = this.store.get().gantt;
+      // Идентификаторы заданий могут повториться в другом сохранении.
+      if (g.open || g.draft.length || g.urgent.length || g.drop.length || g.routes?.length || this.store.get().plan !== NO_RUN) {
+        this.actions.stopPlan();
+        this.store.set({ gantt: { open: false, days: g.days, draft: [], urgent: [], drop: [] }, plan: NO_RUN });
+        this.sendViews();
+      }
       this.morningSeen = Number.NEGATIVE_INFINITY;
       const { lab, journal, portfolio } = this.store.get();
       this.store.set({
@@ -767,7 +776,7 @@ export class Game {
       : T.notices.refused;
     // щелчок ведёт на место: к машине, к фуре, в окно или на доску расследования
     const go = goOf(this.layout.plan.plant, n);
-    this.pushNotice(format, stop, go, cue);
+    this.pushNotice(format, stop, go, cue, isDisruption(n) ? n : undefined);
   }
 
   /** Письма, которых окно уже сказало «открыто» (Б9): команда `seen` — одна на письмо. */
@@ -1306,7 +1315,7 @@ export class Game {
       const cmds = [...(own ? cancelsOf(h.gantt.drop) : []), ...commandsOf(h.gantt.draft), ...ordersOf(h.gantt.urgent), ...routesOf(routes)];
       if (own) for (const cmd of cmds) this.client.command(cmd);
       else if (cmds.length > 0) this.client.command({ kind: 'memo', cmds: cmds.map(c => ({ ...c, by: undefined }) as Command) });
-      this.store.set({ gantt: { ...h.gantt, draft: [], urgent: [], drop: [], routes: [] } });
+      this.store.set({ gantt: { ...h.gantt, source: undefined, draft: [], urgent: [], drop: [], routes: [] } });
       this.sendViews();
     },
     resetDraft: () => {
@@ -1414,9 +1423,23 @@ export class Game {
       if (!g.open) this.actions.toggleGantt();
       else this.sendViews();
     },
+    recoverNotice: id => {
+      const row = this.notices.find(n => n.id === id);
+      if (!row?.signal) return;
+      this.actions.setSpeed(0);
+      const g = this.store.get().gantt;
+      if (this.store.get().morning.open) this.actions.closeMorning(false);
+      if (this.store.get().letters.open) this.actions.toggleLetters();
+      const existing = !!(g.draft.length || g.urgent.length || g.drop.length || g.routes?.length);
+      const source = { existing, signal: row.signal, row };
+      this.store.set({ ...this.rightClosed(), inv: { open: false }, ref: { ...this.store.get().ref, open: false },
+        ...this.policiesClosed(), ...this.sopClosed(), ...this.portfolioClosed(),
+        gantt: { ...ganttKept(g), open: true, tab: 'recovery', source } });
+      this.sendViews();
+    },
     recoverBatch: batch => {
       const g = this.store.get().gantt;
-      this.store.set({ gantt: { ...g, recoverBatch: batch, view: g.view && { ...g.view, recovery: undefined } } });
+      this.store.set({ gantt: { ...g, recoverBatch: batch } });
       this.sendViews();
     },
     recoverDraft: () => {
@@ -1425,9 +1448,11 @@ export class Game {
       const preview = g.view?.recovery?.preview;
       if (!g.open || g.tab !== 'recovery' || !holds(h, 'production') || !preview || g.view?.now !== h.t ||
           g.draft.length || g.drop.length || g.urgent.length || g.routes?.length || g.drag) return;
+      const r = g.view?.recovery;
+      if (r?.incident?.id !== g.source?.signal.id || r?.selected !== (g.recoverBatch ?? '') || r?.incident?.active === false) return;
       const { change, proposed } = preview;
       if (proposed.kit === undefined || proposed.end === undefined || change.notBefore < h.t) return;
-      this.store.set({ gantt: { ...g, recoverBatch: change.batch, draft: [change] } });
+      this.store.set({ gantt: { ...g, recoverBatch: preview.pick.key, draft: [change], source: g.source && { ...g.source, existing: false } } });
       this.sendViews();
     },
     ganttTab: tab => {
@@ -2088,7 +2113,7 @@ export class Game {
       ...(h.gantt.drop.length > 0 ? { drop: [...h.gantt.drop] } : {}),
       ...((h.gantt.routes ?? []).length > 0 ? { routes: [...h.gantt.routes!] } : {}),
     };
-    if (h.gantt.open) list.push({ id: 'gantt', view: 'gantt', ...this.ganttWindow(h.gantt.from, h.gantt.days), ...draft, ...(h.gantt.tab === 'recovery' ? { recovery: h.gantt.recoverBatch ?? '' } : {}), ...(h.gantt.tab === 'launch' ? { launch: true as const } : {}), ...(h.gantt.tab === 'forecast' ? { forecast: h.gantt.fcKey ? { key: h.gantt.fcKey } : {} } : {}) });
+    if (h.gantt.open) list.push({ id: 'gantt', view: 'gantt', ...this.ganttWindow(h.gantt.from, h.gantt.days), ...draft, ...(h.gantt.tab === 'recovery' ? { recovery: h.gantt.recoverBatch ?? '', signal: h.gantt.source?.signal } : {}), ...(h.gantt.tab === 'launch' ? { launch: true as const } : {}), ...(h.gantt.tab === 'forecast' ? { forecast: h.gantt.fcKey ? { key: h.gantt.fcKey } : {} } : {}) });
     if (h.gantt.open && h.gantt.drag) list.push({ id: 'ghost', view: 'ghost', ...h.gantt.drag, ...draft });
     // вкладка «Материалы» (Б6д) — свой вид: потребность в материалах дорога, её собирают не чаще раза в секунду
     if (h.gantt.open && h.gantt.tab === 'mrp') list.push({ id: 'mrp', view: 'mrp' });

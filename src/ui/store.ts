@@ -1,6 +1,7 @@
 // из bolnitsa: src/ui/store.ts @ e0a3491 — изменено: поля завода вместо больницы.
 // Хранилище панелей: игра пишет сюда не чаще 10 раз в секунду, панели читают через `useSyncExternalStore`. Снимок
 // неизменяемый: каждое `set` — новый объект.
+import type { Signal } from '../sim/disruption';
 import type { FindView } from '../sim/find';
 import { type Action, DEFAULT_KEYS, type KeyMap } from '../app/keys';
 import type { SaveRow } from '../app/saves';
@@ -77,7 +78,7 @@ export interface Hud {
   /**
    * извещения; `stop` — на нём мир встал (автопауза, Б2а); `go` — куда ведёт щелчок: вещь, окно или доска расследования
    */
-  notices: { id: number; t: number; text: string; stop?: true; go?: Go; sound?: Cue }[];
+  notices: { id: number; t: number; text: string; stop?: true; go?: Go; sound?: Cue; signal?: Signal }[];
   debug: boolean;
   quality: Quality;
   /** модели машин и пол: детальные из Blender или простые кодом (#109) */
@@ -153,6 +154,7 @@ export interface Hud {
     /** вкладка (Б6а): полосы расписания, список заданий или, с Б6б, план запуска, с Б6в — прогноз, с Б6д — материалы; отбор списка */
     tab?: 'jobs' | 'launch' | 'forecast' | 'mrp' | 'recovery';
     recoverBatch?: string;
+    source?: { signal: Signal; row: { text: string; go?: Go }; existing: boolean };
     /** вид вкладки «Материалы» (Б6д): потребность в материалах — свой вид, дорогой, не чаще раза в секунду */
     mrp?: MrpView;
     /** «прогноз против факта» (Б6в): позиция или продукт; нет — первый продукт плана */
@@ -556,6 +558,7 @@ export interface Actions {
   urgent(recipe: Id, sku: Id, order?: string, at?: number): void;
   /** задания на серию (Б6а): вкладка окна расписания, отбор списка, «Отменить» в черновике, отмена из карточки */
   ganttTab(tab?: Hud['gantt']['tab']): void;
+  recoverNotice(id: number): void;
   recoverBatch(batch: string): void;
   recoverDraft(): void;
   /**

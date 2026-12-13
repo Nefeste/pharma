@@ -4,6 +4,8 @@
 // обёртка.
 import type { ContentDb } from '../content/types';
 import { pairedDelay, pairedImpact, type PlanImpact, runPlan, type SeedOut, summarize } from '../engine/plan/run';
+import { foreign } from '../engine/seats';
+import { validRecovery } from '../engine/plan/recoveryDraft';
 import { fromSave } from '../engine/save';
 import { labels } from './plan';
 import type { FromPlan, ToPlan } from './protocol';
@@ -12,6 +14,13 @@ export function planRun(db: ContentDb, msg: ToPlan, post: (m: FromPlan) => void)
   const t0 = performance.now();
   try {
     const s = fromSave(db, msg.json);
+    // Между запросом окна и снимком мог пройти ещё один шаг. Не выдаём отказ
+    // за успешный вариант с нулевой разницей.
+    for (const variant of msg.variants) {
+      for (const cmd of variant) {
+        if (cmd.kind === 'recoverPlan' && (foreign(s, cmd, db) || !validRecovery(db, s, cmd.plan))) throw new Error('planChanged');
+      }
+    }
     let base: SeedOut[] | undefined;
     msg.variants.forEach((variant, index) => {
       const t = performance.now();
@@ -20,7 +29,7 @@ export function planRun(db: ContentDb, msg: ToPlan, post: (m: FromPlan) => void)
       const sum = summarize(runs, msg.days);
       if (index === 0 && !variant.length) base = runs;
       let comparison: PlanImpact | undefined;
-      if (index === 1 && base && variant.length === 1 && variant[0].kind === 'shift') {
+      if (index === 1 && base && variant.length === 1 && (variant[0].kind === 'shift' || variant[0].kind === 'recoverPlan')) {
         const impact = pairedImpact(base, runs);
         if (impact) {
           const delays: PlanImpact['delays'] = {};

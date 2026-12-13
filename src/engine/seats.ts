@@ -14,6 +14,7 @@ export const OWNER: Partial<Record<Command['kind'], SeatId>> = {
   next: 'director',
   order: 'production',
   shift: 'production',
+  recoverPlan: 'director',
   cancel: 'production',
   // правка прогноза планирования (Б6в) — пост планирования
   forecast: 'production',

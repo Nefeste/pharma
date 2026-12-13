@@ -89,6 +89,8 @@ const actions: Actions = {
   recoverNotice: later('recoverNotice'),
   recoverBatch: later('recoverBatch'),
   recoverDraft: later('recoverDraft'),
+  combineRecovery: later('combineRecovery'),
+  editRecovery: later('editRecovery'),
   ganttBars: later('ganttBars'),
   jobsFilter: later('jobsFilter'),
   dropJob: later('dropJob'),

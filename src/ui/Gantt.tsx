@@ -29,7 +29,7 @@ import { draftKey } from './draft';
 import { actLabel, actOf, actOn } from './memo';
 import { policyText } from './policy';
 import { priceLine } from './price';
-import { type Actions, type GanttDays, type Hud, PLAN_RUN, type PlanRun } from './store';
+import { type Actions, combinedReady, type GanttDays, type Hud, PLAN_RUN, type PlanRun } from './store';
 
 /** Шаг срока, куда тянут: 15 минут; стрелка с Shift — час. */
 const SNAP = 15 * 60;
@@ -314,7 +314,8 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
   const lineNo = (id: string) => v.rows.filter(r => r.kind === 'line').findIndex(r => r.id === id) + 1;
   const rowName = (id: string) => (roomType.has(id) ? roomName(id) : T.gantt.line(lineNo(id)));
   const p = hud.plan;
-  const stale = p.key !== draftKey(g.draft, g.urgent, g.drop, g.routes ?? []) || (p.at !== undefined && p.at !== hud.t);
+  const ready = !g.combo || combinedReady(hud);
+  const stale = !ready || p.key !== (g.combo ? JSON.stringify(g.combo) : draftKey(g.draft, g.urgent, g.drop, g.routes ?? [])) || (p.at !== undefined && p.at !== hud.t);
   // помещение единицы черновика маршрута (Б7г) — по выбору единиц окна
   const roomOfUnit = (batch: string, k: number, unit: string) => {
     const o = Object.values(v.routable[batch] ?? {}).find(x => x.k === k);
@@ -326,7 +327,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
     <div className="gantt panel" id="gantt" role="dialog" aria-labelledby="gantt-title" data-test="gantt">
       <div className="phead">
         <SymbolIcon name="gantt" /><b id="gantt-title">{T.gantt.title}</b>
-        <span className="filters" data-test="gantt-tabs">
+        {g.combo ? <strong>{T.recovery.combined}</strong> : <span className="filters" data-test="gantt-tabs">
           <button type="button" className={g.tab ? '' : 'on'} onClick={() => actions.ganttTab()} aria-pressed={!g.tab} data-test="gantt-tab-plan">
             {T.jobs.bars}
           </button>
@@ -350,13 +351,13 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
               {T.mrp.tab}
             </button>
           ) : null}
-        </span>
+        </span>}
         <button type="button" className="close" onClick={() => actions.toggleGantt()} title={T.card.closeHint}>
           ✕
         </button>
       </div>
       <div className="gperiod">
-        <span className="muted">{g.tab === 'recovery' ? T.recovery.question : g.tab === 'jobs' ? T.jobs.question : g.tab === 'launch' ? T.launch.question : g.tab === 'forecast' ? T.fc.question : g.tab === 'mrp' ? T.mrp.question : T.gantt.question}</span>
+        <span className="muted">{g.combo ? T.recovery.combinedHint : g.tab === 'recovery' ? T.recovery.question : g.tab === 'jobs' ? T.jobs.question : g.tab === 'launch' ? T.launch.question : g.tab === 'forecast' ? T.fc.question : g.tab === 'mrp' ? T.mrp.question : T.gantt.question}</span>
         <span className="grow" />
         {!g.tab && (
         <span className="filters">
@@ -378,7 +379,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
         </span>
         )}
       </div>
-      {(g.tab !== 'recovery' || !!(g.draft.length || g.drop.length || g.urgent.length || g.routes?.length || p.running)) &&
+      {(g.combo || g.tab !== 'recovery' || !!(g.draft.length || g.drop.length || g.urgent.length || g.routes?.length || p.running)) &&
       <div className="gdraft" data-test="gantt-draft">
         {mine && g.tab !== 'recovery' ? (
           <span className="upick">
@@ -405,7 +406,10 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
             ) : null}
           </span>
         ) : null}
-        {g.draft.length + g.urgent.length + g.drop.length + (g.routes ?? []).length > 0 ? (
+        {g.combo ? <>
+          <button type="button" onClick={() => actions.approveDraft()} disabled={!ready} data-test="draft-approve">{T.recovery.approveAll}</button>
+          <button type="button" onClick={() => actions.resetDraft()} data-test="draft-reset">{T.plan.reset}</button>
+        </> : g.draft.length + g.urgent.length + g.drop.length + (g.routes ?? []).length > 0 ? (
           <>
             <span data-test="draft-list">{T.plan.draft([...g.drop.map(id => T.jobs.dropped(who(labels, id) || T.jobs.order(Number(id.slice(1))))), ...g.draft.map(c => who(labels, c.batch) || c.batch), ...g.urgent.map(u => urgentText(u)), ...(g.routes ?? []).map(r => T.plan.routeDraft(who(labels, r.batch) || T.jobs.order(Number(r.batch.slice(1))), roomOfUnit(r.batch, r.stage, r.unit)))].join(', '))}</span>
             <button type="button" onClick={() => actions.approveDraft()} disabled={!mine} title={act.mine ? T.plan.approveHint : act.title} data-test="draft-approve" data-memo={act.memo ?? undefined}>
@@ -436,7 +440,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
           </>
         ) : (
           // поток прогона один на расписание и политики (Б5г): пока идёт прогон политик, этот ждёт
-          <button type="button" className="on" disabled={hud.policies.run.running} onClick={() => actions.runPlan()} title={hud.policies.run.running ? T.plan.busyPolicies : T.plan.runHint(PLAN_RUN.days, PLAN_RUN.seeds)} data-test="plan-run">
+          <button type="button" className="on" disabled={!ready || hud.policies.run.running} onClick={() => actions.runPlan()} title={hud.policies.run.running ? T.plan.busyPolicies : T.plan.runHint(PLAN_RUN.days, PLAN_RUN.seeds)} data-test="plan-run">
             {T.plan.run}
           </button>
         )}
@@ -591,7 +595,7 @@ export function Gantt({ hud, actions, plant }: { hud: Hud; actions: Actions; pla
       </div>
         </>
       )}
-      {(g.tab !== 'recovery' || g.draft.length || p.running) && (p.running || p.error || p.sums.some(Boolean)) ? <PlanSum p={p} start={start} stale={stale} rowName={rowName} lineNo={lineNo} /> : null}
+      {(g.combo ? ready : g.tab !== 'recovery' || g.draft.length || p.running) && (p.running || p.error || p.sums.some(Boolean)) ? <PlanSum p={p} start={start} stale={stale} rowName={rowName} lineNo={lineNo} /> : null}
       {g.drag && tip ? (
         <div className="gtip panel" style={{ left: Math.min(tip.x + 14, window.innerWidth - 380 * uiK()) / uiK(), top: (tip.y + 14) / uiK() }} data-test="gtip">
           <div>

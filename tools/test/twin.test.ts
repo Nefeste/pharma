@@ -14,7 +14,7 @@ import { fingerprint } from '../../src/engine/core/hash';
 import { apply, newPlant } from '../../src/engine/engine';
 import { check } from '../../src/engine/invariants';
 import { switchesOf } from '../../src/engine/lean';
-import { range, runPlan, runSeed, type SeedOut, summarize } from '../../src/engine/plan/run';
+import { pairedDelay, pairedImpact, range, runPlan, runSeed, type SeedOut, summarize } from '../../src/engine/plan/run';
 import { blind } from '../../src/engine/plan/twin';
 import { toSave } from '../../src/engine/save';
 import type { PlantState } from '../../src/engine/types';
@@ -241,11 +241,21 @@ describe('поток прогона', () => {
       // ход по зёрнам (Б5г): три зерна, потом итог варианта
       expect(got.map(m => m.kind)).toEqual(['seed', 'seed', 'seed', 'variant', 'seed', 'seed', 'seed', 'variant', 'done']);
       expect(got.filter(m => m.kind === 'seed').map(m => [m.index, m.k])).toEqual([[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]);
+      let base: SeedOut[] | undefined;
       variants.forEach((v, i) => {
         const m = got.filter(m => m.kind === 'variant')[i] as Extract<FromPlan, { kind: 'variant' }>;
         expect(m.id).toBe(7);
         expect(m.index).toBe(i);
-        expect(JSON.stringify(m.sum)).toBe(JSON.stringify(summarize(runPlan(game, s, v, { days: 14, seeds: 3 }), 14)));
+        const runs = runPlan(game, s, v, { days: 14, seeds: 3 });
+        expect(JSON.stringify(m.sum)).toBe(JSON.stringify(summarize(runs, 14)));
+        if (!base) {
+          expect(m.impact).toBeUndefined();
+          base = runs;
+        } else {
+          const delays: Record<string, unknown> = {};
+          for (const { batch } of m.sum.batches) delays[batch] = pairedDelay(batch, base, runs).range;
+          expect(m.impact).toEqual({ ...pairedImpact(base, runs), delays });
+        }
       });
     } finally {
       await w.terminate();

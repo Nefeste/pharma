@@ -257,9 +257,11 @@ export function pairedImpact(before: readonly Outcome[], after: readonly Outcome
     margin: margin.length === before.length ? range(margin) : undefined };
 }
 
+/** Сравнение двух вариантов. Итог каждого из них сам по себе остаётся тем же. */
+export type PlanImpact = NonNullable<ReturnType<typeof pairedImpact>> & { delays: Record<string, Range | null> };
+
 /** Итог варианта по зёрнам. */
 export interface RunSum {
-  impact?: ReturnType<typeof pairedImpact> & { delay?: Range | null };
   seeds: number;
   days: number;
   /** заказы снимка со сроком в горизонте: в скольких зёрнах сорвётся; по сроку */

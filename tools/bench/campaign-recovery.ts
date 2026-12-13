@@ -18,12 +18,14 @@ export function delayedWeek() {
   return { json, point, shift, delayed: toSave(s) };
 }
 
-export function campaignRecovery() {
+export function campaignRecovery(alternative = false) {
+  const recovery = alternative ? 'B10' : '';
+  const watch = alternative ? ['B10', 'B11'] : ['B7', 'B8'];
   const { json, point, shift, delayed } = delayedWeek();
   const s = fromSave(db, delayed);
-  const q = { view: 'gantt' as const, from: s.t, to: s.t + 3 * DAY, recovery: '' };
+  const q = { view: 'gantt' as const, from: s.t, to: s.t + 3 * DAY, recovery };
   const preview = ganttView(db, s, q).recovery?.preview;
-  if (!preview || preview.change.batch !== shift.batch) throw new Error('candidate');
+  if (!preview || preview.change.batch !== (recovery || shift.batch)) throw new Error('candidate');
   const command: Command = { kind: 'shift', ...preview.change, by: 'player' };
   const draft = ganttView(db, s, { ...q, draft: [preview.change] });
   const opts = { days: 14, seeds: 5 };
@@ -38,13 +40,13 @@ export function campaignRecovery() {
     if (errors.length) throw new Error(errors.join('\n'));
     return { cash: game.cash.balance, ...kpiPick(db, game, sincePeriod(game, s.t), ['margin', 'revenue']),
       released: Object.values(game.batches).filter(b => b.released !== undefined && b.released >= s.t && b.released < game.t).length,
-      ends: ['B7', 'B8'].map(id => game.batches[id].records.at(-1)?.end),
+      ends: watch.map(id => game.batches[id].records.at(-1)?.end),
       orders: Object.values(game.orders).filter(o => o.due >= s.t && o.due < game.t).map(o => [o.id, o.status]) };
   };
   return { version, point, seed: s.seed, at: s.t, shift, command, preview, price: draft.price,
     opts, current: summarize(before, opts.days), revised: summarize(after, opts.days), impact: pairedImpact(before, after),
-    delays: ['B7', 'B8'].map(id => pairedDelay(id, before, after)),
+    delays: watch.map(id => pairedDelay(id, before, after)),
     actual: { original: actual(json), current: actual(delayed), revised: actual(delayed, command) } };
 }
 
-if (import.meta.main) console.log(JSON.stringify(campaignRecovery(), null, 2));
+if (import.meta.main) console.log(JSON.stringify(campaignRecovery(process.argv.includes('--alternative')), null, 2));

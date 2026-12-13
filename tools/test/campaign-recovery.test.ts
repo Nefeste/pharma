@@ -25,6 +25,8 @@ test('кампания. После загрузки предложение во�
   const alt = ganttView(db, s, { ...q, recovery: 'B8' }).recovery!.preview!;
   expect(alt.change).toEqual({ batch: 'B8', notBefore: s.t });
   expect(alt.later.some(b => b.batch === 'B7')).toBe(false);
+  const conflict = ganttView(db, s, { ...q, recovery: 'B10' }).recovery!.preview!;
+  expect(conflict.later).toContainEqual({ batch: 'B11', delay: 15804 });
   const draft = ganttView(db, s, { ...review, draft: [p.change] });
   expect(draft.price).toBeDefined();
   expect(draft.recovery!.preview).toEqual(p);

@@ -14,7 +14,7 @@ import type { Cue, Layer as SoundLayer } from '../app/sound';
 import type { Dept, HeadId, Id, OvertimeMode, Plant, SeatId } from '../content/types';
 import { DAY, type Ymd } from '../engine/core/calendar';
 import type { Command, DeptMode, ForkOpt, Head, PolicyValue, Via } from '../engine/types';
-import type { RunSum } from '../engine/plan/run';
+import type { PlanImpact, RunSum } from '../engine/plan/run';
 import type { Change, RouteChange } from '../engine/plan/schedule';
 import type { Lang } from '../i18n';
 import type { Quality } from '../render/view';
@@ -240,6 +240,7 @@ export interface PlanRun {
   key?: string;
   at?: number;
   sums: (RunSum | undefined)[];
+  impact?: PlanImpact;
   batches: Record<string, BatchLabel>;
   ms?: number;
   error?: string;

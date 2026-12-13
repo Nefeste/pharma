@@ -756,7 +756,7 @@ function PlanSum({ p, start, stale, rowName, lineNo }: { p: PlanRun; start: Ymd;
                     <>
                       {spanOf(start, x.bulk)}
                       {x.bulkIn < s.seeds ? ` · ${T.plan.inSeeds(x.bulkIn, s.seeds)}` : ''}
-                      {shiftOf(was, x.bulk[1])}
+                      {i === 1 && p.impact ? shiftOf(0, p.impact.delays[id]?.[1]) : shiftOf(was, x.bulk[1])}
                     </>
                   );
                 })}

@@ -34,6 +34,7 @@ export async function recoveryPart({ browser, port, out, ok, fail, errors, reque
     await ui('plan-run').click();
     await ui('recovery-impact').waitFor({ timeout: 420000 });
     if (await save() !== baseline) throw new Error('Прогон изменил завод');
+    await ui('recovery-neighbours').waitFor();
     await shot('paired');
     await page.evaluate(() => window.__game.actions.setLang('en'));
     await page.waitForFunction(() => document.documentElement.lang === 'en');

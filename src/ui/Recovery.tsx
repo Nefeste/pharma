@@ -1,4 +1,4 @@
-import type { Range, RunSum } from '../engine/plan/run';
+import type { PlanImpact, Range, RunSum } from '../engine/plan/run';
 import { durText, money, named, T, whenText } from '../i18n';
 import type { Why } from '../engine/plan/schedule';
 import type { GanttView } from '../sim/plan';
@@ -12,8 +12,7 @@ const signed = (v: number) => money(v, true);
 
 const tally = (r: Range) => r[0] === r[2] ? String(r[1]) : r[1] + ' (' + r[0] + '–' + r[2] + ')';
 
-function Effect({ base, sum, start }: { base: RunSum; sum: RunSum; start: Hud['start'] }) {
-  const x = sum.impact!;
+function Effect({ base, sum, start, batch, impact: x }: { impact: PlanImpact; batch: string; base: RunSum; sum: RunSum; start: Hud['start'] }) {
   const t = T.recovery;
   const figure = (label: string, value: Range | null | undefined, format: (n: number) => string) => (
     <div>
@@ -22,15 +21,25 @@ function Effect({ base, sum, start }: { base: RunSum; sum: RunSum; start: Hud['s
       {value && value[0] !== value[2] && <small>{format(value[0])} … {format(value[2])}</small>}
     </div>
   );
+  const others = Object.entries(x.delays)
+    .filter((item): item is [string, Range] => item[0] !== batch && item[1] !== null && Math.abs(item[1][1]) >= 60)
+    .sort((a, b) => b[1][1] - a[1][1]);
+  const extremes = [others.find(([, d]) => d[1] > 0), others.slice().reverse().find(([, d]) => d[1] < 0)];
   const affected = x.orders.filter(o => o.saved || o.lost);
   return <section className="recovery-effect" data-test="recovery-impact">
     <b>{t.paired} · {T.policies.metric.released} {tally(base.released)} → {tally(sum.released)}</b>
     <div className="recovery-figures">
-      {figure(t.end, x.delay, duration)}
+      {figure(t.end, x.delays[batch], duration)}
       {figure(t.margin, x.margin, signed)}
       {figure(t.cash, x.cash, signed)}
       {figure(t.ot, x.overtime, duration)}
     </div>
+    {others.length > 0 && <div data-test="recovery-neighbours">
+      {t.neighbours}
+      {extremes.map(item => item && <span key={item[0]} className={item[1][1] > 0 ? 'warn' : 'ok'}>
+        {' · '}{job(item[0])} {duration(item[1][1])}
+      </span>)}
+    </div>}
     {affected.map(o => <div key={o.order}>
       {named(db?.customers[o.customer]?.name, o.customer)} · {o.order} · {whenText(start, o.due)}
       {o.saved > 0 && <span className="ok"> · {t.saved} {t.count(o.saved, sum.seeds)}</span>}
@@ -106,7 +115,7 @@ export function Recovery({ hud, actions, v, stale, materials, whyText }: {
         {!x.estimated && <span className="muted">{t.uncertain}</span>}
       </section>
     </div>
-    {one && hud.plan.sums[0] && sum?.impact && (stale ? <span className="warn">{t.stale}</span> : <Effect base={hud.plan.sums[0]} sum={sum} start={hud.start}/>)}
+    {one && hud.plan.sums[0] && sum && hud.plan.impact && (stale ? <span className="warn">{t.stale}</span> : <Effect impact={hud.plan.impact} batch={pick.batch} base={hud.plan.sums[0]} sum={sum} start={hud.start}/>)}
     {waiting}
   </div>;
 }

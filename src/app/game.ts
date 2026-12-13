@@ -309,7 +309,7 @@ export class Game {
       const p = store.get().plan;
       const sums = [...p.sums];
       sums[m.index] = m.sum;
-      store.set({ plan: { ...p, at: m.at, sums, batches: { ...p.batches, ...m.batches } } });
+      store.set({ plan: { ...p, at: m.at, sums, impact: m.impact, batches: { ...p.batches, ...m.batches } } });
     };
     g.planner.onSeed = m => {
       if (g.planFor === 'policies') g.policySeed(m.index, m.k);

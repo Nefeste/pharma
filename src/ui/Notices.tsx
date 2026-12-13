@@ -43,7 +43,7 @@ export function NoticeList({ s, actions }: { s: Hud; actions: Actions }) {
   }, [open]);
   const w = T.top;
   const all = s.notices;
-  const groups = { all, stops: all.filter(n => n.stop), links: all.filter(n => n.go) };
+  const groups = { all, stops: all.filter(n => n.stop), links: all.filter(n => n.go || n.signal) };
   const tabs: [Filter, string][] = [['all', T.letters.all], ['stops', w.stops], ['links', w.links]];
   return (
     <details className="notice-list" ref={list} onToggle={e => {
@@ -88,6 +88,8 @@ export function NoticeList({ s, actions }: { s: Hud; actions: Actions }) {
                   <span>{n.text}</span>
                   <span className="news-target">{where(go)} →</span>
                 </button> : <span>{n.text}</span>}
+                {n.signal && <button type="button" className="news-compare" data-test="notice-recovery" data-kind={n.signal.event.kind}
+                  onClick={() => { close(); actions.recoverNotice(n.id); }}>{T.recovery.compare}</button>}
               </div>
             );
           })}

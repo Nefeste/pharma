@@ -18,6 +18,7 @@ import { shiftEndAt } from '../engine/staff';
 import type { Batch, BatchStatus, EditPrice, PlantState } from '../engine/types';
 import { type DailyMark, dailyMarks } from './daily';
 import { type ForecastView, forecastView } from './forecast';
+import type { Signal } from './disruption';
 import { type RecoveryView, recoveryView } from './recovery';
 import { type Jobs, jobsOf } from './jobs';
 import { type LaunchView, launchView } from './launch';
@@ -40,6 +41,7 @@ export interface GanttQuery {
   launch?: true;
   /** Восстановление. Пустая строка — первый доступный кандидат. */
   recovery?: string;
+  signal?: Signal;
   /** вкладка «Прогноз» открыта (Б6в): собрать и его; ключ «прогноза против факта» — позиция или продукт */
   forecast?: { key?: string };
 }
@@ -273,7 +275,7 @@ export function ganttView(db: ContentDb, s: PlantState, q: GanttQuery): GanttVie
   const single = draft.length === 1 && !fresh.length && !drop.length && !routes.length;
   const recovery = q.recovery !== undefined && (!changed || single)
     ? recoveryView(db, s, base, changed ? jobsOf(db, s, base) : jobs, q.recovery,
-      single ? { change: draft[0], plan: f, jobs } : undefined)
+      single ? { change: draft[0], plan: f, jobs } : undefined, q.signal)
     : undefined;
   const launch = q.launch ? launchView(db, s, draft, fresh, drop) : undefined;
   const fc = q.forecast ? forecastView(db, s, q.forecast.key) : undefined;

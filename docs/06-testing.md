@@ -5,6 +5,7 @@
 | Что | Где | Что ловит |
 |---|---|---|
 | [Первая неделя директора](reports/2026-12-first-week.md) | `tools/test/first-week.test.ts`, `tools/bench/first-week.ts`, `e2e -- --only c1-week` со снимком | приоритет пробы, распоряжение по серии и возврат к решению, цели и хроника, сравнение правки расписания с прогоном |
+| [Извещения и выбор действий](reports/2026-12-recovery-events.md) | `tools/test/recovery-events.test.ts`, `tools/bench/recovery-events.ts`, `npm run e2e -- --only incidents` | отпуск, поставка и авария, действительность сигнала, два переноса под заказ, отказ и чужой черновик |
 | [Возврат задания в кампании](reports/2026-12-campaign-recovery.md) | `tools/test/campaign-recovery.test.ts`, `tools/bench/campaign-recovery.ts`, `npm run e2e -- --only recovery` | резерв и прошлый срок, парные различия, права, сброс и подтверждение, сравнение с обычным ходом |
 | [Восстановление после сбоя](reports/2026-12-recovery.md) | `tools/test/recovery.test.ts`, `tools/bench/recovery.ts` | отсутствие сотрудника, поставка и простой, неприкосновенность начатого, очередь до решения, цена правки, выбор при несовместимых договорах, независимый перебор |
 | [Именной прогноз](reports/2026-12-crew-flow.md) | `tools/test/crew.test.ts`, `tools/bench/crew.ts` | начатые работы, повторные назначения, смена, состав бригады и сдвиг № 8 |

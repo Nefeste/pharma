@@ -7,7 +7,7 @@
 // (src/sim/mrp.ts) — истины в нём нет. С Б6ж у планового заказа — «Предложения»: одобренные поставщики материала со
 // стоимостью, сроком, долей поставок вовремя, условиями оплаты и баллом, «Заказать» — окно «Заказ поставщику» с этим
 // поставщиком; у заказа в пути приход — обещанный, «не пришёл» — когда обещанный день прошёл.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Id } from '../content/types';
 import { MRP_SOON, type MrpMsg, type MrpOrder, type MrpRow } from '../engine/plan/mrp';
 import { dayText, money, named, num, pctText, T, whenText } from '../i18n';
@@ -68,6 +68,16 @@ export function Materials({ hud, actions, v }: { hud: Hud; actions: Actions; v: 
   const order = actOf(hud, 'supply', { kind: 'po', supplier: '', lines: [] });
   const fast = actOf(hud, 'supply', { kind: 'expedite', po: '' });
   const drop = actOf(hud, 'supply', { kind: 'cancelPo', po: '' });
+  const signal = hud.gantt.source?.signal;
+  const event = signal?.event;
+  const focus = useRef<HTMLTableRowElement>(null);
+  const po = event?.kind === 'poLate' ? event.po : undefined;
+  const item = event?.kind === 'materialLate' ? event.short.find(m => v.rows.some(r => r.material === m.material))?.material : undefined;
+  useEffect(() => {
+    if (!focus.current) return;
+    focus.current.focus({ preventScroll: true });
+    focus.current.scrollIntoView({ block: 'center' });
+  }, [signal?.id, item, po]);
   const months = Array.from({ length: v.rows[0]?.months.length ?? 0 }, (_, i) => v.from + i);
   const msgOf = (i: number) => v.msgs.find(m => (m.kind === 'overdue' || m.kind === 'soon') && m.order === i);
   // «Предложения» (Б6ж): у какого планового заказа раскрыты
@@ -100,7 +110,7 @@ export function Materials({ hud, actions, v }: { hud: Hud; actions: Actions; v: 
                   <th colSpan={months.length + 1}>{T.mrp.kinds[k]}</th>
                 </tr>,
                 ...rows.map(r => (
-                  <tr key={r.material} data-test="mrp-row" data-material={r.material}>
+                  <tr key={r.material} {...(r.material === item ? { ref: focus, tabIndex: -1 } : {})} data-test="mrp-row" data-material={r.material}>
                     <th title={material(r.material)}>
                       {material(r.material)}, {unitOf(r.material) === 'mass' ? T.units.kg : T.units.pcs}
                       {(() => {
@@ -196,7 +206,7 @@ export function Materials({ hud, actions, v }: { hud: Hud; actions: Actions; v: 
                 const fastTip = 'why' in sp ? (T.notices.why[sp.why] ?? sp.why) : fast.mine ? T.mrp.expediteHint(whenText(hud.start, sp.eta), money(sp.fee)) : fast.title;
                 const dropTip = 'why' in cc ? (T.notices.why[cc.why] ?? cc.why) : drop.mine ? (cc.back >= 0 ? T.mrp.cancelHint(money(cc.fee), money(cc.back)) : T.mrp.cancelOver(money(cc.fee), money(-cc.back))) : drop.title;
                 return (
-                  <tr key={p.po} data-test="mrp-po" data-po={p.po}>
+                  <tr key={p.po} {...(p.po === po ? { ref: focus, tabIndex: -1 } : {})} data-test="mrp-po" data-po={p.po}>
                     <td>{p.po}</td>
                     <td>{party(p.supplier)}</td>
                     <td>

@@ -126,7 +126,7 @@ export interface Hud {
    * журнал решений (Б5а): открыт ли; отбор по посту и автору; страница; запись, на которой открыли («Почему?»), — она
    * раскрыта; вид
    */
-  journal: { open: boolean; seat?: SeatId; who?: 'heads' | 'player' | 'memos'; page: number; focus?: number; view?: JournalView };
+  journal: { open: boolean; delivery?: string; seat?: SeatId; who?: 'heads' | 'player' | 'memos'; page: number; focus?: number; view?: JournalView };
   /** окно «Заказ поставщику» (Б5б): открыто ли; поставщик и строки черновика — мг или шт.; вид */
   po: { open: boolean; supplier?: Id; lines: readonly { material: Id; qty: number }[]; view?: PoView };
   /** «Смотреть»: какую работу — строка «Сейчас» в мгновение, когда начали смотреть */
@@ -183,7 +183,7 @@ export interface Hud {
    */
   sop: { open: boolean; draft?: Readonly<Record<Id, readonly number[]>>; view?: SopView };
   /** окно «Портфель» (Б7д): продукты-проекты, этапы, чего нет заводу */
-  portfolio: { open: boolean; view?: PortfolioView };
+  portfolio: { open: boolean; returning?: boolean; view?: PortfolioView };
   /** сценарий завода (Б9) — из потока; экран «Кампания» до выбора места; цели и итог сценария */
   scenario?: string;
   campaign: { open: boolean };
@@ -396,7 +396,7 @@ export interface Actions {
    * автору, страница
    */
   toggleJournal(): void;
-  openJournal(focus?: number): void;
+  openJournal(focus?: number, delivery?: string): void;
   setJournal(patch: { seat?: SeatId | null; who?: 'heads' | 'player' | 'memos' | null; page?: number }): void;
   /**
    * служебная записка (Б5д): команды чужого отдела — его руководителю, ответ в его час; отозвать записку без ответа;

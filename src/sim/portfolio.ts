@@ -6,9 +6,10 @@
 import type { ContentDb, Id } from '../content/types';
 import { batchNo } from '../engine/batchno';
 import { momentOf } from '../engine/core/calendar';
+import { modeOf, openAsk } from '../engine/heads';
 import { firstDeliveryOf } from '../engine/first-delivery';
 import { type Gap, gapsOf, isProject, projectDocs, rampOf } from '../engine/project';
-import type { PlantState, ProjectStage } from '../engine/types';
+import type { DeptMode, PlantState, ProjectStage } from '../engine/types';
 
 export interface PortfolioQuery {
   view: 'portfolio';
@@ -66,6 +67,9 @@ export interface DeliveryRow {
   cases: number;
   shipped: number;
   order?: number;
+  completed?: number;
+  reserved: number;
+  planning?: { mode: DeptMode; active: number; released: number; ask?: number };
   build?: { at: number; cost: number };
   status: 'preparing' | 'open' | 'overdue' | 'done' | 'late';
 }
@@ -120,11 +124,30 @@ function deliveryRow(db: ContentDb, s: PlantState): DeliveryRow | undefined {
   const o = d.order ? s.orders[d.order] : undefined;
   const status = o?.status === 'shipped' ? 'done' : o?.status === 'late' ? 'late'
     : momentOf(s.start, s.t).day > c.to ? 'overdue' : o ? 'open' : 'preparing';
+  const closed = o?.status === 'shipped' || o?.status === 'late';
+  const completed = closed && o.shipment ? s.shipments[o.shipment]?.t : undefined;
+  let planning: DeliveryRow['planning'];
+  if (o && !closed) {
+    const proposal = openAsk(s, 'delivery:' + c.id);
+    const cmd = proposal?.ask?.cmd;
+    const ask = cmd?.kind === 'order' && cmd.for === o.id ? proposal?.n : undefined;
+    let active = 0;
+    let released = 0;
+    // Серии на запас и пробные серии не относятся к обещанию конкретному заказчику.
+    for (const b of Object.values(s.batches)) {
+      if (b.for?.kind !== 'order' || b.for.order !== o.id) continue;
+      if (b.status === 'released') released++;
+      else if (b.status !== 'cancelled' && b.status !== 'rejected') active++;
+    }
+    planning = { mode: modeOf(s, 'plan'), active, released, ...(ask !== undefined ? { ask } : {}) };
+  }
   const works = s.cash.ledger.filter(e => e.item === 'build' && e.ref === c.id);
   const at = works.at(-1)?.t;
   const build = at !== undefined ? { at, cost: -works.filter(e => e.t === at).reduce((sum, e) => sum + e.sum, 0) } : undefined;
   return {
     id: c.id, customer: c.party, product: db.skus[d.sku].product, due: d.due, cases: d.cases,
+    ...(planning ? { planning } : {}), ...(completed !== undefined ? { completed } : {}),
+    reserved: closed ? 0 : o?.lines[0]?.reserved ?? 0,
     shipped: o?.lines[0]?.shipped ?? 0, status, ...(o ? { order: Number(o.id.slice(1)) } : {}), ...(build ? { build } : {}),
   };
 }
@@ -133,6 +156,8 @@ export function portfolioView(db: ContentDb, s: PlantState): PortfolioView {
   const delivery = deliveryRow(db, s);
   const projects = Object.values(s.portfolio?.projects ?? {});
   const products = Object.keys(db.products).filter(id => id === delivery?.product || isProject(db, s, id) || projects.some(p => p.product === id));
+  // Письмо открывает портфель целиком. Сначала показываем продукт из договора.
+  if (delivery) products.sort((a, b) => Number(b === delivery.product) - Number(a === delivery.product));
   const sc = db.scenarios[s.scenario].project;
   const rows = products.map((product): PortfolioRow => {
     const mine = projects.filter(p => p.product === product);

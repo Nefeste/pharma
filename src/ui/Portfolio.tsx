@@ -3,6 +3,7 @@
 // он ждёт; на «готовности» — чего нет заводу с переходом туда, где это делают: стройка (Б7б) и её «Оборудование» (Б7в),
 // «Контрагенты» справочника — «Одобрить пару» (Б6ж); решение протокола — продавать ли серии валидации; серии проекта с
 // номером и состоянием; «Остановить». Вид собирает поток расчёта (src/sim/portfolio.ts); слова — здесь.
+import { useEffect, useRef } from 'react';
 import { momentOf } from '../engine/core/calendar';
 import { dateText, dayText, money, named, T, whenText } from '../i18n';
 import type { Gap } from '../engine/project';
@@ -137,23 +138,59 @@ function Project({ p, hud, actions, mine }: { p: ProjectRow; hud: Hud; actions: 
   );
 }
 
-function Delivery({ d, hud, actions }: { d: DeliveryRow; hud: Hud; actions: Actions }) {
+function Delivery({ d, row, hud, actions }: { d: DeliveryRow; row: PortfolioRow; hud: Hud; actions: Actions }) {
   const w = T.project.delivery;
+  const plan = d.planning;
   const order = d.order;
   const seats = hud.top?.seats ?? [];
+  const title = useRef<HTMLElement>(null);
+  const shipped = w.progress(d.shipped, d.cases);
+  const stage = row.project?.stage;
+  useEffect(() => {
+    if (hud.portfolio.returning) title.current?.focus({ preventScroll: true });
+  }, [hud.portfolio.returning]);
   return (
-    <section className="pfrow" data-test="portfolio-delivery" data-state={d.status}>
-      <div><b>{w.title} · {d.id}</b></div>
-      <div>{named(db?.customers[d.customer]?.name, d.customer)}</div>
-      <div>{w.due(dateText(momentOf(hud.start, d.due)))} · {w.progress(d.shipped, d.cases)}</div>
-      <div>{w.status[d.status]}</div>
-      {d.build ? <div data-test="portfolio-delivery-build">{w.built(dateText(momentOf(hud.start, d.build.at)), money(d.build.cost))}</div> : null}
-      {d.status === 'preparing' && seats.includes('production') ? <div className="muted small" data-test="capsule-production-hint">{w.productionHint}</div> : null}
-      {d.status === 'preparing' && seats.includes('quality') ? <div className="muted small" data-test="capsule-quality-hint">{w.qualityHint}</div> : null}
-      <button type="button" className="link" onClick={() => { if (!hud.goals.open) actions.toggleGoals(); }} data-test="portfolio-delivery-goals">{w.goals}</button>
-      {order !== undefined ? (
-        <button type="button" className="link" onClick={() => actions.show({ kind: 'order', n: order })} data-test="portfolio-delivery-order">{w.order}</button>
-      ) : null}
+    <section className="delivery" aria-labelledby="delivery-title" data-test="portfolio-delivery" data-state={d.status}>
+      <div className="delivery-grid">
+        <div>
+          <strong id="delivery-title" ref={title} tabIndex={-1}>{w.title} · {d.id}</strong>
+          <div>{named(db?.customers[d.customer]?.name, d.customer)}</div>
+          <div className="muted">{w.due(dateText(momentOf(hud.start, d.due)))}</div>
+        </div>
+        <div>
+          <b>{shipped}</b>
+          <progress className="goal-gauge" aria-label={shipped} max={d.cases} value={d.shipped} />
+          {d.shipped < d.cases && <div className="small">{w.remaining(d.cases - d.shipped)}</div>}
+          {plan && <div className="small" data-test="delivery-reserved">{w.reserved(d.reserved)}</div>}
+        </div>
+        <div>
+          <b className={d.status === 'done' ? 'ok' : d.status === 'late' || d.status === 'overdue' ? 'warn' : ''}>
+            {d.status === 'preparing' && !row.draft ? w.ready : w.status[d.status]}
+          </b>
+          {d.completed !== undefined && <div data-test="delivery-complete">{w.delivered(whenText(hud.start, d.completed))}</div>}
+          {plan && <div data-test="delivery-batches">{w.batches(plan.active, plan.released)}</div>}
+          {plan && !plan.active && !plan.released && <div className="small muted">{w.stock}</div>}
+          {order === undefined && stage && <div>{w.stage} · {T.project.stages[stage]}</div>}
+        </div>
+      </div>
+      {d.build && <div data-test="portfolio-delivery-build">{w.built(dateText(momentOf(hud.start, d.build.at)), money(d.build.cost))}</div>}
+      {order === undefined && row.draft && <div className="delivery-next">
+        {(!stage || stage === 'ready') && <b>{holds(hud, 'director') ? w.launch : w.colleague}</b>}
+        {seats.includes('production') && <div data-test="capsule-production-hint">{w.productionHint}</div>}
+        {seats.includes('quality') && <div data-test="capsule-quality-hint">{w.qualityHint}</div>}
+      </div>}
+      {plan && <div className="delivery-next" data-test="delivery-plan" data-mode={plan.mode}>
+        <b>{T.journal.names.plan} · {T.journal.modes[plan.mode]}</b>
+        <span>{plan.ask !== undefined ? w.decide : w.control[plan.mode]}</span>
+      </div>}
+      <div className="delivery-links">
+        {plan && holds(hud, 'production') && <button type="button" className={plan.ask !== undefined ? 'take' : ''}
+          data-test="delivery-review" data-n={plan.ask} onClick={() => actions.openJournal(plan.ask, d.id)}>
+          {plan.ask !== undefined ? w.review : w.plan}
+        </button>}
+        {order !== undefined && <button type="button" onClick={e => actions.follow({ kind: 'order', n: order }, e.currentTarget)} data-test="portfolio-delivery-order">{w.order}</button>}
+        <button type="button" onClick={() => actions.toggleGoals()} data-test="portfolio-delivery-goals">{w.goals}</button>
+      </div>
     </section>
   );
 }
@@ -162,7 +199,7 @@ export function Portfolio({ hud, actions }: { hud: Hud; actions: Actions }) {
   const v = hud.portfolio.view;
   const mine = holds(hud, 'director');
   return (
-    <div className="kpi panel pol" id="portfolio" role="dialog" aria-labelledby="pf-title" data-test="portfolio">
+    <div className="kpi panel pol" data-contract={!!v?.delivery} id="portfolio" role="dialog" aria-labelledby="pf-title" data-test="portfolio">
       <div className="phead">
         <b id="pf-title">{T.project.title}</b>
         <span className="muted">{T.project.question}</span>
@@ -176,14 +213,14 @@ export function Portfolio({ hud, actions }: { hud: Hud; actions: Actions }) {
       {!mine ? <div className="muted small">{T.project.notDirector}</div> : null}
       <div className="pbody">
         {v?.rows.map(r => (
-          <div key={r.product} className="pfrow" data-test="portfolio-row" data-product={r.product} data-draft={String(r.draft)}>
+          <div key={r.product} className="pfrow" data-test="portfolio-row" data-product={r.product} data-contract={v.delivery?.product === r.product} data-draft={String(r.draft)}>
             <div>
               <b>{named(db?.products[r.product]?.name, r.product)}</b>
               <span className="muted small"> · {r.draft ? T.project.draft : r.project && r.project.stage !== 'done' ? T.project.going : T.project.stages.done}</span>
               {r.stopped > 0 ? <span className="muted small"> · {T.project.stopped(r.stopped)}</span> : null}
             </div>
             <div className="muted small">{T.project.docs(r.docs.materials, r.docs.methods, r.docs.docs, r.docs.launch)}</div>
-            {v.delivery?.product === r.product ? <Delivery d={v.delivery} hud={hud} actions={actions} /> : null}
+            {v.delivery?.product === r.product ? <Delivery d={v.delivery} row={r} hud={hud} actions={actions} /> : null}
             {r.project ? <Project p={r.project} hud={hud} actions={actions} mine={mine} /> : null}
             {(r.draft && (!r.project || r.project.stage === 'ready')) || (!r.draft && r.gaps.length > 0) ? <Gaps r={r} actions={actions} /> : null}
             {r.draft && !r.project && v.terms ? (

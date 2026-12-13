@@ -14,7 +14,7 @@ import { fingerprint } from '../../src/engine/core/hash';
 import { apply, newPlant } from '../../src/engine/engine';
 import { check } from '../../src/engine/invariants';
 import { switchesOf } from '../../src/engine/lean';
-import { pairedDelay, pairedImpact, range, runPlan, runSeed, type SeedOut, summarize } from '../../src/engine/plan/run';
+import { pairedDelay, pairedImpact, type PlanImpact, range, runPlan, runSeed, type SeedOut, summarize } from '../../src/engine/plan/run';
 import { blind } from '../../src/engine/plan/twin';
 import { toSave } from '../../src/engine/save';
 import type { PlantState } from '../../src/engine/types';
@@ -252,9 +252,11 @@ describe('поток прогона', () => {
           expect(m.impact).toBeUndefined();
           base = runs;
         } else {
-          const delays: Record<string, unknown> = {};
+          const impact = pairedImpact(base, runs);
+          if (!impact) throw new Error('Нет парного сравнения');
+          const delays: PlanImpact['delays'] = {};
           for (const { batch } of m.sum.batches) delays[batch] = pairedDelay(batch, base, runs).range;
-          expect(m.impact).toEqual({ ...pairedImpact(base, runs), delays });
+          expect(m.impact).toEqual({ ...impact, delays });
         }
       });
     } finally {

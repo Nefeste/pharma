@@ -86,6 +86,8 @@ const actions: Actions = {
   setpoint: later('setpoint'),
   urgent: later('urgent'),
   ganttTab: later('ganttTab'),
+  recoverBatch: later('recoverBatch'),
+  recoverDraft: later('recoverDraft'),
   ganttBars: later('ganttBars'),
   jobsFilter: later('jobsFilter'),
   dropJob: later('dropJob'),

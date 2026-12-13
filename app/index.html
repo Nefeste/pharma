@@ -489,6 +489,26 @@
     .gbar.focus { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; }
     .gbar.was { opacity: .3; pointer-events: none; }
     .gdraft { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); padding: var(--sp-2) 0 var(--sp-3); font-size: var(--fs-small); }
+    .recovery, .recovery section { display: flex; flex-direction: column; gap: var(--sp-5); }
+    .recovery { flex: none; font-variant-numeric: tabular-nums; }
+    .recovery-grid { display: grid; grid-template-columns: minmax(240px, 2fr) minmax(0, 3fr); gap: var(--sp-6); }
+    .recovery section { border-radius: var(--r-l); background: var(--wash); border: 1px solid var(--line); padding: var(--sp-6) var(--sp-7); min-width: 0; }
+    .recovery .recovery-pick { background: var(--accent-wash-1); border-color: var(--accent-wash-3); }
+    .recovery-pick select { width: 100%; min-width: 0; }
+    .recovery-pick button { align-self: flex-start; margin-top: auto; }
+    .recovery .ok { color: var(--ok-text); }
+    .recovery .warn { color: var(--warn); }
+    .recovery .muted, .recovery small { font-size: var(--fs-small); color: var(--muted); }
+    .recovery table.grid tbody tr { cursor: default; }
+    .recovery table.grid td:last-child { color: var(--accent-hover); }
+    .recovery-wait { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6); }
+    .recovery-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-5); }
+    .recovery-figures div { display: grid; align-content: start; gap: var(--sp-2); }
+    .recovery-figures strong { font-size: var(--fs-title); }
+    @media (max-width: 900px) {
+      .recovery-grid { grid-template-columns: minmax(0, 1fr); }
+      .recovery-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     .gplan { margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-2); }
     .gplan .warn { color: var(--warn); font-size: var(--fs-small); }
     table.gsum { font-size: var(--fs-small); }

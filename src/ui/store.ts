@@ -14,7 +14,7 @@ import type { Cue, Layer as SoundLayer } from '../app/sound';
 import type { Dept, HeadId, Id, OvertimeMode, Plant, SeatId } from '../content/types';
 import { DAY, type Ymd } from '../engine/core/calendar';
 import type { Command, DeptMode, ForkOpt, Head, PolicyValue, Via } from '../engine/types';
-import type { RunSum } from '../engine/plan/run';
+import type { PlanImpact, RunSum } from '../engine/plan/run';
 import type { Change, RouteChange } from '../engine/plan/schedule';
 import type { Lang } from '../i18n';
 import type { Quality } from '../render/view';
@@ -151,7 +151,8 @@ export interface Hud {
     /** маршрут черновика (Б7г): командами `route` станут при «Утвердить» */
     routes?: readonly RouteChange[];
     /** вкладка (Б6а): полосы расписания, список заданий или, с Б6б, план запуска, с Б6в — прогноз, с Б6д — материалы; отбор списка */
-    tab?: 'jobs' | 'launch' | 'forecast' | 'mrp';
+    tab?: 'jobs' | 'launch' | 'forecast' | 'mrp' | 'recovery';
+    recoverBatch?: string;
     /** вид вкладки «Материалы» (Б6д): потребность в материалах — свой вид, дорогой, не чаще раза в секунду */
     mrp?: MrpView;
     /** «прогноз против факта» (Б6в): позиция или продукт; нет — первый продукт плана */
@@ -239,6 +240,7 @@ export interface PlanRun {
   key?: string;
   at?: number;
   sums: (RunSum | undefined)[];
+  impact?: PlanImpact;
   batches: Record<string, BatchLabel>;
   ms?: number;
   error?: string;
@@ -553,7 +555,9 @@ export interface Actions {
   /** срочное задание черновика (Б1г); под заказ покупателя (Б6а) */
   urgent(recipe: Id, sku: Id, order?: string, at?: number): void;
   /** задания на серию (Б6а): вкладка окна расписания, отбор списка, «Отменить» в черновике, отмена из карточки */
-  ganttTab(tab?: 'jobs' | 'launch' | 'forecast' | 'mrp'): void;
+  ganttTab(tab?: Hud['gantt']['tab']): void;
+  recoverBatch(batch: string): void;
+  recoverDraft(): void;
   /**
    * прогноз продаж (Б6в): позиция или продукт «прогноза против факта»; правка прогноза планирования — команда `forecast`
    * (без ящиков — снять), с чужого поста — записка начальнику отдела планирования; политика способа или спроса — `policy`

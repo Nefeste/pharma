@@ -9,7 +9,7 @@ import type { Ymd } from '../engine/core/calendar';
 import type { Id, Plant } from '../content/types';
 import { DAY } from '../engine/core/calendar';
 import { MORNING } from '../engine/engine';
-import type { RunSum } from '../engine/plan/run';
+import type { PlanImpact, RunSum } from '../engine/plan/run';
 import type { Command, Notice } from '../engine/types';
 import type { BatchLabel } from './plan';
 import type { ViewOut, ViewQuery } from './views';
@@ -68,7 +68,7 @@ export type FromPlan =
    * итог варианта `index`, когда он готов: мгновение снимка, подписи его серий (номер серии или задания — каким он был к
    * снимку), сколько миллисекунд считался
    */
-  | { kind: 'variant'; id: number; index: number; at: number; sum: RunSum; batches: Record<string, BatchLabel>; ms: number }
+  | { kind: 'variant'; id: number; index: number; at: number; sum: RunSum; impact?: PlanImpact; batches: Record<string, BatchLabel>; ms: number }
   /** зерно `k` варианта `index` готово (Б5г): ход прогона по зёрнам */
   | { kind: 'seed'; id: number; index: number; k: number; ms: number }
   /** все варианты готовы */

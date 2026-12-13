@@ -3,7 +3,7 @@
 // готов. Без привязки к виду потока: Web Worker окна (planWorker.ts), `worker_threads` в тестах — у каждого своя тонкая
 // обёртка.
 import type { ContentDb } from '../content/types';
-import { runPlan, summarize } from '../engine/plan/run';
+import { pairedDelay, pairedImpact, type PlanImpact, runPlan, type SeedOut, summarize } from '../engine/plan/run';
 import { fromSave } from '../engine/save';
 import { labels } from './plan';
 import type { FromPlan, ToPlan } from './protocol';
@@ -12,12 +12,24 @@ export function planRun(db: ContentDb, msg: ToPlan, post: (m: FromPlan) => void)
   const t0 = performance.now();
   try {
     const s = fromSave(db, msg.json);
+    let base: SeedOut[] | undefined;
     msg.variants.forEach((variant, index) => {
       const t = performance.now();
       const seed = (k: number) => post({ kind: 'seed', id: msg.id, index, k, ms: Math.round(performance.now() - t) });
-      const sum = summarize(runPlan(db, s, variant, { days: msg.days, seeds: msg.seeds }, seed), msg.days);
+      const runs = runPlan(db, s, variant, { days: msg.days, seeds: msg.seeds }, seed);
+      const sum = summarize(runs, msg.days);
+      if (index === 0 && !variant.length) base = runs;
+      let comparison: PlanImpact | undefined;
+      if (index === 1 && base && variant.length === 1 && variant[0].kind === 'shift') {
+        const impact = pairedImpact(base, runs);
+        if (impact) {
+          const delays: PlanImpact['delays'] = {};
+          for (const { batch } of sum.batches) delays[batch] = pairedDelay(batch, base, runs).range;
+          comparison = { ...impact, delays };
+        }
+      }
       const batches = labels(s, sum.batches.map(b => b.batch));
-      post({ kind: 'variant', id: msg.id, index, at: s.t, sum, batches, ms: Math.round(performance.now() - t) });
+      post({ kind: 'variant', id: msg.id, index, at: s.t, sum, impact: comparison, batches, ms: Math.round(performance.now() - t) });
     });
     post({ kind: 'done', id: msg.id, ms: Math.round(performance.now() - t0) });
   } catch (e) {

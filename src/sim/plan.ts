@@ -18,6 +18,7 @@ import { shiftEndAt } from '../engine/staff';
 import type { Batch, BatchStatus, EditPrice, PlantState } from '../engine/types';
 import { type DailyMark, dailyMarks } from './daily';
 import { type ForecastView, forecastView } from './forecast';
+import { type RecoveryView, recoveryView } from './recovery';
 import { type Jobs, jobsOf } from './jobs';
 import { type LaunchView, launchView } from './launch';
 import { type AssetInfo, assetInfo } from './places';
@@ -37,6 +38,8 @@ export interface GanttQuery {
   routes?: RouteChange[];
   /** вкладка «План запуска» открыта (Б6б): собрать и его */
   launch?: true;
+  /** Восстановление. Пустая строка — первый доступный кандидат. */
+  recovery?: string;
   /** вкладка «Прогноз» открыта (Б6в): собрать и его; ключ «прогноза против факта» — позиция или продукт */
   forecast?: { key?: string };
 }
@@ -104,6 +107,7 @@ export interface GanttView {
   assets: Record<string, AssetInfo>;
   /** задания на серию и заказы без покрытия (Б6а) — по прогону с черновиком */
   jobs: Jobs;
+  recovery?: RecoveryView;
   /** план запуска (Б6б) — с черновиком; только когда открыта его вкладка */
   launch?: LaunchView;
   /** прогноз продаж (Б6в) — только когда открыта его вкладка и у сценария есть прогноз */
@@ -265,6 +269,12 @@ export function ganttView(db: ContentDb, s: PlantState, q: GanttQuery): GanttVie
     }
   };
   for (const b of bars) seen(b.asset);
+  const jobs = jobsOf(db, s, f);
+  const single = draft.length === 1 && !fresh.length && !drop.length && !routes.length;
+  const recovery = q.recovery !== undefined && (!changed || single)
+    ? recoveryView(db, s, base, changed ? jobsOf(db, s, base) : jobs, q.recovery,
+      single ? { change: draft[0], plan: f, jobs } : undefined)
+    : undefined;
   const launch = q.launch ? launchView(db, s, draft, fresh, drop) : undefined;
   const fc = q.forecast ? forecastView(db, s, q.forecast.key) : undefined;
   if (launch) {
@@ -297,7 +307,8 @@ export function ganttView(db: ContentDb, s: PlantState, q: GanttQuery): GanttVie
     routeGone: (q.routes ?? []).filter(x => !ok(x)).map(x => `${x.batch}:${x.stage}`),
     routable: routableAll(db, s, ids),
     assets,
-    jobs: jobsOf(db, s, f),
+    jobs,
+    ...(recovery ? { recovery } : {}),
     ...(launch ? { launch } : {}),
     ...(fc ? { forecast: fc } : {}),
     daily: dailyMarks(db, s, q.from, q.to),

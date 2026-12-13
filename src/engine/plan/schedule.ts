@@ -13,7 +13,7 @@ import { DAY, daysFromCivil, HOUR, isWorkday, momentOf } from '../core/calendar'
 import { fitsIn, overLeft } from '../hours';
 import { coverWindows } from '../leave';
 import { blocked } from '../maint';
-import { CARRY_WORK, DIRTY_HOLD, kitPlan, MES, newBatch, nominal, readyFor, roomWork, stageMass, stageNorm, stageTaskNorm, TRANSFER_WORK, washRoles, washWork } from '../mes';
+import { CARRIERS, CARRY_WORK, DIRTY_HOLD, kitPlan, MES, newBatch, nominal, readyFor, roomWork, stageMass, stageNorm, stageTaskNorm, TRANSFER_WORK, washRoles, washWork } from '../mes';
 import { stageSetpoints } from '../modes';
 import { classOf, placesOf } from '../places';
 import { stockDue } from '../planner';
@@ -26,6 +26,7 @@ import type { Batch, KitLine, Person, PlantState, Room, Task } from '../types';
 import { trialLot, trialPo } from '../supply';
 import { WMS } from '../wms';
 import { calOf } from '../workdays';
+import { type Assignment, CrewCalendar } from './crew';
 
 /**
  * Полоса Ганта: строка — `kit` (комплектовка у шлюза для материалов), помещение или линия плана. Уборка помещения после
@@ -178,18 +179,32 @@ interface Job {
   kind: TaskKind;
   nom: number;
   max: number;
+  duration?: number;
+}
+
+interface Slot {
+  t: number;
+  n: number;
+  hours: boolean;
+  people?: string[];
+  busy?: { at: number; blockedBy: Assignment };
 }
 
 /**
  * Первое мгновение не раньше `t`, когда `n` человек ролей могут взять задачу — в смене, до её конца не меньше 15 минут
  * и задача помещается у них в часы (`fitsIn`), — и сколько их тогда; `hours` — в мгновение `t` люди в смене были, но
- * работа у них не помещалась. Смены начинаются в целые часы: если не сейчас — то в начале какого-то часа.
+ * работа у них не помещалась. Смены начинаются в целые часы: в именном расчёте проверяем и моменты освобождения людей.
  */
-function firstTake(db: ContentDb, s: PlantState, crew: Crew, roles: readonly Id[], n: number, t: number, job: Job): { t: number; n: number; hours: boolean } | undefined {
+function firstTake(db: ContentDb, s: PlantState, crew: Crew, roles: readonly Id[], n: number, t: number, job: Job, calendar?: CrewCalendar, need: readonly string[] = []): Slot | undefined {
   const people = roles.flatMap(r => crew.get(r) ?? []);
   const base = daysFromCivil(s.start);
   let hours = false;
-  for (let at = t; at <= t + LOOK; at = Math.floor(at / HOUR) * HOUR + HOUR) {
+  let busy: Slot['busy'];
+  for (let at = t; at <= t + LOOK;) {
+    let next = Math.floor(at / HOUR) * HOUR + HOUR;
+    const free: string[] | undefined = calendar && [];
+    let collision: Assignment | undefined;
+    let unavailable = 0;
     let k = 0;
     let on = 0;
     const day = base + Math.floor(at / DAY);
@@ -200,10 +215,24 @@ function firstTake(db: ContentDb, s: PlantState, crew: Crew, roles: readonly Id[
       const end = shiftEndAt(db, s, p, at);
       if (end === undefined || end - at < LAST_CALL) continue;
       on++;
-      if (fitsIn(job.kind, s.policy[db.roles[p.role].dept], end - at, job.nom, job.max, left)) k++;
+      if (!fitsIn(job.kind, s.policy[db.roles[p.role].dept], end - at, job.nom, job.max, left)) continue;
+      if (calendar) {
+        if (!admitted(db, p, need, day)) continue;
+        const conflict = calendar.overlap(p.id, at, at + (job.duration ?? job.nom));
+        if (conflict) {
+          next = Math.min(next, conflict.to);
+          collision ??= conflict;
+          unavailable++;
+          continue;
+        }
+        free!.push(p.id);
+      }
+      k++;
     }
-    if (k >= n) return { t: at, n: k, hours };
+    if (k >= n) return { t: at, n: k, hours, people: free, busy };
+    if (collision && k + unavailable >= n) busy ??= { at, blockedBy: collision };
     if (at === t) hours = on >= n;
+    at = next;
   }
   return undefined;
 }
@@ -246,6 +275,18 @@ interface Proj {
  * у сменно-суточного задания он — конец суток. Полосы до горизонта — те же, что у прогона без него.
  */
 export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[] = [], fresh: readonly Fresh[] = [], drop: readonly string[] = [], until?: number, routes: readonly RouteChange[] = []): Forecast {
+  return project(db, s, changes, fresh, drop, until, routes);
+}
+
+/** Отдельная проба. На игровое расписание и задания коллег не влияет. */
+export function forecastWithCrew(db: ContentDb, s: PlantState, changes: readonly Change[], until: number) {
+  const calendar = new CrewCalendar(s);
+  const plan = project(db, s, changes, [], [], until, [], calendar);
+  return { ...plan, bookings: calendar.bookings, conflicts: calendar.conflicts };
+}
+
+function project(db: ContentDb, s: PlantState, changes: readonly Change[], fresh: readonly Fresh[], drop: readonly string[],
+  until: number | undefined, routes: readonly RouteChange[], calendar?: CrewCalendar): Forecast {
   const asked = new Map(changes.map(c => [c.batch, c.notBefore]));
   const plan = planOf(db, s.plan);
   const now = s.t;
@@ -256,7 +297,15 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
     const key = need.join(' ');
     let crew = crews.get(key);
     if (!crew) crews.set(key, (crew = crewOf(db, s, need)));
-    return firstTake(db, s, crew, roles, n, t, job);
+    return firstTake(db, s, crew, roles, n, t, job, calendar, need);
+  };
+  // Поиск слота ничего не занимает. Сначала уточняются длительность уборки и визиты подрядчиков.
+  const book = (c: Slot, n: number, duration: number, kind: TaskKind, batch?: string, room?: string) => {
+    if (!calendar || !c.people) return;
+    if (c.busy) calendar.conflicts.push({ ...c.busy, assigned: c.t, kind, batch, room });
+    for (const person of c.people.slice(0, n)) {
+      calendar.reserve({ person, kind, batch, room, from: c.t, to: c.t + duration });
+    }
   };
   const lineRoom = (id: string) => plan.plant.lines.find(l => l.id === id)?.room;
   // уборка помещения линии — на строке линии (Б1е)
@@ -331,11 +380,16 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
   };
   // перенос (Б7г): годная вакуумная перегрузка из `a` в `z` — пуск и масса стадии `k` на производительность (шаг 2),
   // иначе — тележка: погрузка с выгрузкой и путь
-  const carry = (a: string, z: string, b?: Batch, k?: number) => {
+  const carry = (a: string, z: string, b: Batch, k: number, at: number, assigned?: typeof s.equipment[string]) => {
     if (a === z) return 0;
-    const via = b && k !== undefined && k < db.recipes[b.recipe].stages.length ? transferVia(db, s, a, z) : undefined;
-    if (via) return db.equipment[via.type].transfer!.setup + transferTime(db, via.type, stageMass(db, b!, k!));
-    return CARRY_WORK + travel(plan, plan.room[a], plan.room[z], WALK);
+    const via = assigned ?? (k < db.recipes[b.recipe].stages.length ? transferVia(db, s, a, z) : undefined);
+    const work = via ? db.equipment[via.type].transfer!.setup : CARRY_WORK + travel(plan, plan.room[a], plan.room[z], WALK);
+    const run = via ? transferTime(db, via.type, stageMass(db, b, k)) : 0;
+    if (!calendar) return work + run;
+    const c = take(CARRIERS, 1, at, needFor(db, 'carry'), { kind: 'carry', nom: work, max: work });
+    if (!c) return undefined;
+    book(c, 1, work, 'carry', b.id, z);
+    return c.t - at + work + run;
   };
 
   /**
@@ -357,10 +411,15 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
     } else {
       const w = washWork(db, s, r.id, major);
       if (w > 0) {
-        const c = take(washRoles(db, s.plan, r.id), 1, at, cleanNeed, { kind: 'clean', nom: w, max: w });
+        let c = take(washRoles(db, s.plan, r.id), 1, at, cleanNeed, { kind: 'clean', nom: w, max: w });
         if (!c) return undefined;
         if (!major && c.t - dirtySince > DIRTY_HOLD) major = true;
         const sec = washWork(db, s, r.id, major);
+        if (calendar && sec !== w) {
+          c = take(washRoles(db, s.plan, r.id), 1, c.t, cleanNeed, { kind: 'clean', nom: sec, max: sec });
+          if (!c) return undefined;
+        }
+        book(c, 1, sec, 'clean', batch, r.id);
         out.bars.push({ row: rowOf(r.id), kind: 'clean', ...(batch ? { batch } : {}), from: c.t, to: c.t + sec, when, ...(major ? { major: true as const } : {}) });
         end = c.t + sec;
         work += sec;
@@ -368,12 +427,17 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
     }
     let rw = roomWork(db, s, r.id, major);
     if (rw > 0) {
-      const c = take(MES.cleaners, 1, end, roomNeed, { kind: 'roomClean', nom: rw, max: rw });
+      let c = take(MES.cleaners, 1, end, roomNeed, { kind: 'roomClean', nom: rw, max: rw });
       if (!c) return undefined;
       if (!washes && !major && c.t - dirtySince > DIRTY_HOLD) {
         major = true;
         rw = roomWork(db, s, r.id, major);
+        if (calendar) {
+          c = take(MES.cleaners, 1, c.t, roomNeed, { kind: 'roomClean', nom: rw, max: rw });
+          if (!c) return undefined;
+        }
       }
+      book(c, 1, rw, 'roomClean', batch, r.id);
       out.bars.push({ row: rowOf(r.id), kind: 'roomClean', ...(batch ? { batch } : {}), from: c.t, to: c.t + rw, when, ...(major ? { major: true as const } : {}) });
       end = c.t + rw;
       work += rw;
@@ -483,7 +547,7 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
         return;
       }
       const [nom, max] = stageNorm(db, b.recipe, st, stageMass(db, b, k), sp);
-      const job: Job = { kind: 'stage', nom, max };
+      const job: Job = { kind: 'stage', nom, max, duration: work };
       let c = take([st.staff.role], st.staff.n, t, needFor(db, 'stage', { stage: st }), job);
       if (!c) return;
       for (let i = 0; i < 8; i++) {
@@ -501,9 +565,10 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
         c = take([st.staff.role], st.staff.n, at, needFor(db, 'stage', { stage: st }), job);
         if (!c) return;
       }
-      if (c.t > t && !(out.why[b.id] ?? []).some(w => w.why === 'visit' && w.bar === st.id)) note(b.id, { why: c.hours ? 'hours' : 'shift', bar: st.id, role: st.staff.role, at: c.t });
+      if (!c.busy && c.t > t && !(out.why[b.id] ?? []).some(w => w.why === 'visit' && w.bar === st.id)) note(b.id, { why: c.hours ? 'hours' : 'shift', bar: st.id, role: st.staff.role, at: c.t });
       // горизонт (Б6б): стадия начнётся не раньше него — помещение уже за серией
       if (until !== undefined && c.t >= until) return;
+      book(c, st.staff.n, work, 'stage', b.id, roomId);
       out.bars.push({ row: roomId, kind: 'stage', batch: b.id, stage: st.id, from: c.t, to: c.t + work, when: 'plan', ...flags, ...(repair ? { repair: true as const } : {}) });
       // визит, чей час ещё не настал: подрядчик — после этой стадии
       for (const id of mine) {
@@ -515,7 +580,9 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
       // следующая стадия — в помещении маршрута; другое — перенос, помещение свободно, когда контейнер выгружен (Б7г)
       const to = roomFor(b, k + 1, t);
       if (to !== roomId) {
-        t += carry(roomId, to, b, k + 1);
+        const move = carry(roomId, to, b, k + 1, t);
+        if (move === undefined) return;
+        t += move;
         leave(roomId, b, t);
       }
     }
@@ -536,7 +603,9 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
     if (ct && b.room) {
       const via = ct.asset && db.equipment[s.equipment[ct.asset]?.type]?.transfer ? s.equipment[ct.asset] : undefined;
       const run = via ? transferTime(db, via.type, stageMass(db, b, b.stage)) : 0;
-      const end = ct.state === 'busy' ? ct.times![4] + run : now + (via ? db.equipment[via.type].transfer!.setup + run : carry(b.room, ct.room!, b, b.stage));
+      const move = ct.state === 'busy' ? ct.times![4] + run - now : carry(b.room, ct.room!, b, b.stage, now, via);
+      if (move === undefined) return;
+      const end = now + move;
       if (s.rooms[b.room]?.batch === b.id) leave(b.room, b, end);
       picked.set(`${b.id}:${b.stage}`, ct.room!);
       return stages(b, b.stage, end, {});
@@ -561,26 +630,47 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
       const repair = !t;
       if (repair) note(b.id, { why: 'repair', bar: st.id, room: roomId });
       const [nom, max] = t?.norm ?? stageTaskNorm(db, b);
-      const c = take([st.staff.role], st.staff.n, now, needFor(db, 'stage', { stage: st }), { kind: 'stage', nom, max });
+      const c = take([st.staff.role], st.staff.n, now, needFor(db, 'stage', { stage: st }), { kind: 'stage', nom, max, duration: work });
       if (!c) return;
-      if (c.t > now) note(b.id, { why: c.hours ? 'hours' : 'shift', bar: st.id, role: st.staff.role, at: c.t });
+      if (!c.busy && c.t > now) note(b.id, { why: c.hours ? 'hours' : 'shift', bar: st.id, role: st.staff.role, at: c.t });
+      book(c, st.staff.n, work, 'stage', b.id, roomId);
       out.bars.push({ row: roomId, kind: 'stage', batch: b.id, stage: st.id, from: c.t, to: c.t + work, when: 'plan', ...(repair ? { repair: true as const } : {}) });
       end = c.t + work;
     } else return stages(b, b.stage, now, {});
     const to = roomFor(b, b.stage + 1, end);
     if (to !== roomId) {
-      end += carry(roomId, to, b, b.stage + 1);
+      const move = carry(roomId, to, b, b.stage + 1, end);
+      if (move === undefined) return;
+      end += move;
       leave(roomId, b, end);
     }
     stages(b, b.stage + 1, end, {});
   };
 
   /** Работа комплектовки с `from`: паллеты — по кладовщикам смены, по перекладке на каждую. */
-  const kitWork = (batch: string | undefined, pallets: number, from: number): number | undefined => {
+  const kitWork = (batch: string, pallets: number, from: number, pack = false): number | undefined => {
+    if (calendar) {
+      let end = from;
+      for (const task of Object.values(s.tasks)) {
+        if (task.batch !== batch || task.kind !== 'transfer' || task.state !== 'busy') continue;
+        pallets--;
+        end = Math.max(end, task.times![4]);
+      }
+      while (pallets > 0) {
+        const c = take(WMS.keepers, 1, from, kitNeed, { kind: 'transfer', nom: TRANSFER_WORK, max: TRANSFER_WORK });
+        if (!c) return undefined;
+        const n = Math.min(c.n, pallets);
+        book(c, n, TRANSFER_WORK, 'transfer', batch);
+        pallets -= n;
+        end = Math.max(end, c.t + TRANSFER_WORK);
+        from = c.t;
+      }
+      return end;
+    }
     if (pallets === 0) return from;
     const c = take(WMS.keepers, 1, from, kitNeed, { kind: 'transfer', nom: TRANSFER_WORK, max: TRANSFER_WORK });
     if (!c) return undefined;
-    if (batch && c.t > from) note(batch, { why: c.hours ? 'hours' : 'shift', bar: 'kit', role: WMS.keepers[0], at: c.t });
+    if (!pack && c.t > from) note(batch, { why: c.hours ? 'hours' : 'shift', bar: 'kit', role: WMS.keepers[0], at: c.t });
     return c.t + Math.ceil(pallets / c.n) * TRANSFER_WORK;
   };
 
@@ -590,7 +680,13 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
   for (const b of order) {
     const job = b.status === 'packing' ? b.pack : undefined;
     if (job?.state !== 'kitting') continue;
-    const end = kitWork(undefined, palletsOf(s, job.kit, job.kitUnit, lineRoom(job.line)), now) ?? now;
+    const finish = kitWork(b.id, palletsOf(s, job.kit, job.kitUnit, lineRoom(job.line)), now, true);
+    if (calendar && finish === undefined) {
+      slot = Number.POSITIVE_INFINITY;
+      out.stuck.push(b.id);
+      continue;
+    }
+    const end = finish ?? now;
     out.bars.push({ row: 'kit', kind: 'kit', batch: b.id, from: now, to: end, when: 'now', pack: true });
     slot = Math.max(slot, end);
     holder = { batch: b.id, pack: true };
@@ -605,6 +701,7 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
     }
     const end = kitWork(b.id, palletsOf(s, b.kit, b.kitUnit), now);
     if (end === undefined) {
+      if (calendar) slot = Number.POSITIVE_INFINITY;
       out.stuck.push(b.id);
       continue;
     }
@@ -656,6 +753,10 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
     }
     queue.push({ b, at, pallets: b.status === 'reserved' ? palletsOf(s, b.kit, b.kitUnit) : db.recipes[b.recipe].bom.length, pack: false, material: b.status === 'waiting' });
   }
+  if (slot === Number.POSITIVE_INFINITY) {
+    for (const item of queue) if (!item.pack) out.stuck.push(item.b.id);
+    queue.length = 0;
+  }
   while (queue.length > 0) {
     // когда комплектовка свободна — первое по порядку задание, чей срок настал; нет такого — чей настанет раньше
     let i = queue.findIndex(c => c.at <= slot);
@@ -668,7 +769,7 @@ export function forecast(db: ContentDb, s: PlantState, changes: readonly Change[
     // горизонт (Б6б): комплектовка не раньше него — и её стадии, и все дальше по очереди начнутся позже
     if (until !== undefined && from >= until) break;
     if (holder && slot > c.at && !c.pack) note(c.b.id, { why: 'kitting', bar: 'kit', batch: holder.batch, pack: holder.pack, until: slot });
-    const end = kitWork(c.pack ? undefined : c.b.id, c.pallets, from);
+    const end = kitWork(c.b.id, c.pallets, from, c.pack);
     if (end === undefined) {
       // кладовщиков нет ни в одной смене — дальше комплектовку не предсказать
       for (const x of [c, ...queue]) if (!x.pack) out.stuck.push(x.b.id);

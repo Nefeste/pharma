@@ -5,6 +5,8 @@
 | Что | Где | Что ловит |
 |---|---|---|
 | [Первая неделя директора](reports/2026-12-first-week.md) | `tools/test/first-week.test.ts`, `tools/bench/first-week.ts`, `e2e -- --only c1-week` со снимком | приоритет пробы, распоряжение по серии и возврат к решению, цели и хроника, сравнение правки расписания с прогоном |
+| [Именной прогноз](reports/2026-12-crew-flow.md) | `tools/test/crew.test.ts`, `tools/bench/crew.ts` | начатые работы, повторные назначения, смена, состав бригады и сдвиг № 8 |
+| [Загрузка и потери](reports/2026-12-crew-flow.md#один-участок-и-один-спрос) | `tools/test/flow.test.ts`, `tools/bench/flow.ts` | мощность, допуски, очередь, переналадки, списания, целый договор и итог по строкам |
 | [Сдвиг задания № 8](reports/2026-12-plan-delays.md) | `tools/test/plan-delays.test.ts`, `tools/bench/plan-delays.ts`, `tools/test/twin.test.ts` | парные сдвиги по зёрнам, неполный горизонт, занятость сотрудника, график смен, расхождение закрытой сверки |
 | [Продажи и потребность](reports/2026-12-plan-delays.md#продажи-и-задания-на-малом-участке) | `tools/test/sales.test.ts`, `tools/bench/sales.ts` | поглощение прогноза, распределение запасов, срок, полный заказ, конфликт и выход за границы перебора |
 | [Малый участок](reports/2026-12-plan-comparison.md) | `tools/test/plan-comparison.test.ts`, `tools/bench/plan-comparison.ts` | независимая сверка всех расписаний до и после простоя, материалы, люди, обязательства, цена и затраты |

@@ -499,11 +499,14 @@
     .incident-choices button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; white-space: normal; gap: var(--sp-2); padding: var(--sp-5); }
     .incident-choices button[aria-pressed="true"] { border-color: var(--accent-hover); background: var(--accent-wash-1); }
     .incident-choices button span { font-size: var(--fs-small); color: var(--muted); }
+    .combined-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
     .recovery-grid { display: grid; grid-template-columns: minmax(240px, 2fr) minmax(0, 3fr); gap: var(--sp-6); }
     .recovery section { border-radius: var(--r-l); background: var(--wash); border: 1px solid var(--line); padding: var(--sp-6) var(--sp-7); min-width: 0; }
     .recovery .recovery-pick { background: var(--accent-wash-1); border-color: var(--accent-wash-3); }
     .recovery-pick select { width: 100%; min-width: 0; }
     .recovery-pick button { align-self: flex-start; margin-top: auto; }
+    .combined .recovery-pick button { margin-top: 0; }
+    .combined-risk { display: grid; gap: var(--sp-4); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
     .recovery .ok { color: var(--ok-text); }
     .recovery .warn { color: var(--warn); }
     .recovery .muted, .recovery small { font-size: var(--fs-small); color: var(--muted); }
@@ -511,6 +514,7 @@
     .recovery table.grid td:last-child { color: var(--accent-hover); }
     .recovery-wait { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6); }
     .recovery-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-5); }
+    .combined .recovery-figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
     .recovery-figures div { display: grid; align-content: start; gap: var(--sp-2); }
     .recovery-figures strong { font-size: var(--fs-title); }
     @media (max-width: 900px) {

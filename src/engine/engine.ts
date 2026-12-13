@@ -39,6 +39,7 @@ import { leaveCommand, leaveHour } from './leave';
 import { lineDone, lineEvent, lineHour, lineStep, lineUpdate, newLines } from './line';
 import { maintainCommand, maintDone, maintStep, newParts, spareArrives } from './maint';
 import { commerceHour } from './commerce';
+import { validRecovery } from './plan/recoveryDraft';
 import { editInFrozen, editPrice } from './plan/price';
 import { forecastCommand, forecastHour, newForecast, replan, runForecast } from './forecast';
 import { sopCommand, sopHour } from './sop';
@@ -310,6 +311,22 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
     case 'rush': {
       const notices: Notice[] = [];
       rushCommand(s, cmd, notices);
+      steps(db, s, notices);
+      return notices;
+    }
+    case 'recoverPlan': {
+      const { plan } = cmd;
+      // Все строки проверяются на одном состоянии. До последней правки не запускаем
+      // комплектовку, иначе первое задание может занять ресурс следующего.
+      if (!validRecovery(db, s, plan)) return [{ kind: 'refused', cmd: cmd.kind, why: 'planChanged' }];
+      const notices: Notice[] = [];
+      for (const { po } of plan.fast) expediteCommand(db, s, { kind: 'expedite', po, by: 'player' }, notices);
+      for (const { batch, notBefore } of plan.shifts) {
+        const edit = { changes: [{ batch, notBefore }] };
+        // Журнал хранит предельную цену очередной правки, окно считает общий итог от исходной очереди.
+        const frozen = editInFrozen(db, s, edit) ? editPrice(db, s, edit) : undefined;
+        shiftCommand(s, { kind: 'shift', batch, notBefore, by: 'player' }, notices, frozen);
+      }
       steps(db, s, notices);
       return notices;
     }

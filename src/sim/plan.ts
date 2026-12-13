@@ -15,11 +15,11 @@ import { unitsFor } from '../engine/route';
 import { roomDown } from '../engine/site/down';
 import { planOf } from '../engine/plant';
 import { shiftEndAt } from '../engine/staff';
-import type { Batch, BatchStatus, EditPrice, PlantState } from '../engine/types';
+import type { Batch, BatchStatus, EditPrice, PlantState, RecoveryPlan } from '../engine/types';
 import { type DailyMark, dailyMarks } from './daily';
 import { type ForecastView, forecastView } from './forecast';
 import type { Signal } from './disruption';
-import { type RecoveryView, recoveryView } from './recovery';
+import { combinedView, type RecoveryView, recoveryView } from './recovery';
 import { type Jobs, jobsOf } from './jobs';
 import { type LaunchView, launchView } from './launch';
 import { type AssetInfo, assetInfo } from './places';
@@ -39,6 +39,7 @@ export interface GanttQuery {
   routes?: RouteChange[];
   /** вкладка «План запуска» открыта (Б6б): собрать и его */
   launch?: true;
+  combo?: RecoveryPlan;
   /** Восстановление. Пустая строка — первый доступный кандидат. */
   recovery?: string;
   signal?: Signal;
@@ -109,6 +110,7 @@ export interface GanttView {
   assets: Record<string, AssetInfo>;
   /** задания на серию и заказы без покрытия (Б6а) — по прогону с черновиком */
   jobs: Jobs;
+  combined?: ReturnType<typeof combinedView>;
   recovery?: RecoveryView;
   /** план запуска (Б6б) — с черновиком; только когда открыта его вкладка */
   launch?: LaunchView;
@@ -273,7 +275,7 @@ export function ganttView(db: ContentDb, s: PlantState, q: GanttQuery): GanttVie
   for (const b of bars) seen(b.asset);
   const jobs = jobsOf(db, s, f);
   const single = draft.length === 1 && !fresh.length && !drop.length && !routes.length;
-  const recovery = q.recovery !== undefined && (!changed || single)
+  const recovery = !q.combo && q.recovery !== undefined && (!changed || single)
     ? recoveryView(db, s, base, changed ? jobsOf(db, s, base) : jobs, q.recovery,
       single ? { change: draft[0], plan: f, jobs } : undefined, q.signal)
     : undefined;
@@ -310,6 +312,7 @@ export function ganttView(db: ContentDb, s: PlantState, q: GanttQuery): GanttVie
     routable: routableAll(db, s, ids),
     assets,
     jobs,
+    ...(q.combo && !changed ? { combined: combinedView(db, s, base, jobs, q.combo) } : {}),
     ...(recovery ? { recovery } : {}),
     ...(launch ? { launch } : {}),
     ...(fc ? { forecast: fc } : {}),

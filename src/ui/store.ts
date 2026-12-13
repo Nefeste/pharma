@@ -14,7 +14,7 @@ import type { Go, Pause } from '../app/pauses';
 import type { Cue, Layer as SoundLayer } from '../app/sound';
 import type { Dept, HeadId, Id, OvertimeMode, Plant, SeatId } from '../content/types';
 import { DAY, type Ymd } from '../engine/core/calendar';
-import type { Command, DeptMode, ForkOpt, Head, PolicyValue, Via } from '../engine/types';
+import type { Command, DeptMode, ForkOpt, Head, PolicyValue, RecoveryPlan, Via } from '../engine/types';
 import type { PlanImpact, RunSum } from '../engine/plan/run';
 import type { Change, RouteChange } from '../engine/plan/schedule';
 import type { Lang } from '../i18n';
@@ -153,6 +153,7 @@ export interface Hud {
     routes?: readonly RouteChange[];
     /** вкладка (Б6а): полосы расписания, список заданий или, с Б6б, план запуска, с Б6в — прогноз, с Б6д — материалы; отбор списка */
     tab?: 'jobs' | 'launch' | 'forecast' | 'mrp' | 'recovery';
+    combo?: RecoveryPlan;
     recoverBatch?: string;
     source?: { signal: Signal; row: { text: string; go?: Go }; existing: boolean };
     /** вид вкладки «Материалы» (Б6д): потребность в материалах — свой вид, дорогой, не чаще раза в секунду */
@@ -221,6 +222,12 @@ export interface Hud {
 /** Вкладки справочника завода: продукты, карты, оборудование, лаборатория, люди, контрагенты. */
 export const REF_TABS = ['products', 'materials', 'recipes', 'equipment', 'places', 'lab', 'people', 'partners', 'docs'] as const;
 export type RefTab = (typeof REF_TABS)[number];
+
+export function combinedReady(h: Hud) {
+  const { combo, view, open } = h.gantt;
+  return !!(open && combo && combo.at === h.t && view?.combined?.valid &&
+    view.combined.key === JSON.stringify(combo) && holds(h, 'director'));
+}
 
 /**
  * Держит ли игрок место, чьи команды нужны: места не выбраны — всё можно, как до 3е; директор в прототипе отвечает за
@@ -561,6 +568,8 @@ export interface Actions {
   recoverNotice(id: number): void;
   recoverBatch(batch: string): void;
   recoverDraft(): void;
+  combineRecovery(): void;
+  editRecovery(plan: RecoveryPlan): void;
   /**
    * прогноз продаж (Б6в): позиция или продукт «прогноза против факта»; правка прогноза планирования — команда `forecast`
    * (без ящиков — снять), с чужого поста — записка начальнику отдела планирования; политика способа или спроса — `policy`

@@ -65,7 +65,8 @@
     [занятость сотрудников, смены и потери](reports/2026-12-crew-flow.md),
     [восстановление дохода после трёх сбоев](reports/2026-12-recovery.md),
     [восстановление плана в кампании](reports/2026-12-campaign-recovery.md),
-    [выбор действий из извещения](reports/2026-12-recovery-events.md).
+    [выбор действий из извещения](reports/2026-12-recovery-events.md),
+    [составной план восстановления](reports/2026-12-combined-recovery.md).
 
 Как ведётся работа и собирается игра — [`05-process.md`](05-process.md); что проверяется — [`06-testing.md`](06-testing.md).
 

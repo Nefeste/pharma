@@ -2474,8 +2474,16 @@ export interface Tenure {
   to?: number;
 }
 
+/** Составной черновик хранит и исходные условия каждой правки. */
+export interface RecoveryPlan {
+  at: number;
+  shifts: { batch: string; from: number; notBefore: number }[];
+  fast: { po: string; from: number; eta: number; fee: number }[];
+}
+
 /** Команда — единственный способ изменить состояние (docs/02-architecture.md, §7). */
 export type Command =
+  | { kind: 'recoverPlan'; plan: RecoveryPlan }
   | SelfInspectionCommand
   /** течение времени */
   | { kind: 'advance'; seconds: number }
@@ -2664,6 +2672,7 @@ export type Refusal =
   | 'noPo'
   | 'poDone'
   | 'notFaster'
+  | 'planChanged'
   | 'fastAgain'
   /** отменить заказ пробной партии одобрения пары нельзя (Б6ж): без неё одобрение не кончится */
   | 'poTrial'

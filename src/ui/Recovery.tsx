@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlanImpact, Range, RunSum } from '../engine/plan/run';
-import { durText, money, named, T, whenText } from '../i18n';
+import { durText, money, named, priceText, T, whenText } from '../i18n';
 import type { Why } from '../engine/plan/schedule';
 import type { GanttView } from '../sim/plan';
+import { DAY } from '../engine/core/calendar';
+import { priceLine } from './price';
 import { db } from './db';
 import { type Actions, type Hud, holds } from './store';
 
@@ -13,24 +15,24 @@ const signed = (v: number) => money(v, true);
 
 const tally = (r: Range) => r[0] === r[2] ? String(r[1]) : r[1] + ' (' + r[0] + '–' + r[2] + ')';
 
-function Effect({ base, sum, start, batch, impact: x }: { impact: PlanImpact; batch: string; base: RunSum; sum: RunSum; start: Hud['start'] }) {
+function Effect({ base, sum, start, batches, impact: x }: { impact: PlanImpact; batches: string[]; base: RunSum; sum: RunSum; start: Hud['start'] }) {
   const t = T.recovery;
   const figure = (label: string, value: Range | null | undefined, format: (n: number) => string) => (
-    <div>
+    <div key={label}>
       <span className="muted">{label}</span>
       <strong>{value ? format(value[1]) : t.unknown}</strong>
       {value && value[0] !== value[2] && <small>{format(value[0])} … {format(value[2])}</small>}
     </div>
   );
   const others = Object.entries(x.delays)
-    .filter((item): item is [string, Range] => item[0] !== batch && item[1] !== null && Math.abs(item[1][1]) >= 60)
+    .filter((item): item is [string, Range] => !batches.includes(item[0]) && item[1] !== null && Math.abs(item[1][1]) >= 60)
     .sort((a, b) => b[1][1] - a[1][1]);
   const extremes = [others.find(([, d]) => d[1] > 0), others.slice().reverse().find(([, d]) => d[1] < 0)];
   const affected = x.orders.filter(o => o.saved || o.lost);
   return <section className="recovery-effect" data-test="recovery-impact">
     <b>{t.paired} · {T.policies.metric.released} {tally(base.released)} → {tally(sum.released)}</b>
     <div className="recovery-figures">
-      {figure(t.end, x.delays[batch], duration)}
+      {batches.map(id => figure(job(id) + ' · ' + t.end, x.delays[id], duration))}
       {figure(t.margin, x.margin, signed)}
       {figure(t.cash, x.cash, signed)}
       {figure(t.ot, x.overtime, duration)}
@@ -119,6 +121,7 @@ export function Recovery({ hud, actions, v, stale, materials, whyText }: {
 }) {
   const t = T.recovery;
   const g = hud.gantt;
+  if (g.combo) return <Combined hud={hud} actions={actions} v={v} stale={stale}/>;
   const view = v.recovery;
   const one = g.draft.length === 1 && !g.urgent.length && !g.drop.length && !g.routes?.length;
   const busy = g.urgent.length || g.drop.length || g.routes?.length || g.draft.length > 1;
@@ -142,8 +145,6 @@ export function Recovery({ hud, actions, v, stale, materials, whyText }: {
   const dayEarlier = !restore && change.notBefore > v.now;
   const changed = original.end !== undefined && proposed.end !== undefined ? proposed.end - original.end : undefined;
   const sum = hud.plan.sums[1];
-  const key = (r: typeof view.before[number]) => r.order + '/' + r.sku;
-  const gaps = new Map([...view.before, ...x.after].map(r => [key(r), r]));
   return <div className="recovery" data-test="recovery">
     {incident}
     <div className="recovery-grid">
@@ -159,6 +160,9 @@ export function Recovery({ hud, actions, v, stale, materials, whyText }: {
         {!one && (mine
           ? <button type="button" className="on" disabled={!available || v.now !== hud.t || view.selected !== (g.recoverBatch ?? '')} onClick={() => actions.recoverDraft()} data-test="recovery-add">{t.draft}</button>
           : <span className="muted">{t.seat}</span>)}
+        {holds(hud, 'director') && change.notBefore >= v.now && change.notBefore < pick.approved &&
+          <button type="button" disabled={v.now !== hud.t || view.selected !== (g.recoverBatch ?? '') || view.incident?.active === false}
+            onClick={() => actions.combineRecovery()} data-test="combine">{one ? t.extend : t.compose}</button>}
       </section>
       <section className="recovery-dates">
         <table className="grid">
@@ -173,19 +177,107 @@ export function Recovery({ hud, actions, v, stale, materials, whyText }: {
           {changed < 0 ? T.plan.earlier(durText(-changed)) : changed > 0 ? T.plan.laterBy(durText(changed)) : t.same}
         </b>}
         {x.obstacle && <div>{whyText(x.obstacle)}</div>}
-        {x.later.length ? <div className="warn">{t.later} · {x.later.map(b => job(b.batch) + ' ' + (b.delay === undefined ? t.unknown : duration(b.delay))).join(', ')}</div>
-          : <div className="muted">{t.noLater}</div>}
-        {gaps.size ? <div>
-          <b>{t.short}</b>
-          {[...gaps].map(([id, r]) => <div key={id}>
-            {named(db?.customers[r.customer]?.name, r.customer)} · {r.order} · {sku(r.sku)} · {when(r.due)}
-            <strong> · {view.before.find(l => key(l) === id)?.short ?? 0} → {x.after.find(l => key(l) === id)?.short ?? 0}</strong>
-          </div>)}
-        </div> : <span>{t.none}</span>}
-        {!x.estimated && <span className="muted">{t.uncertain}</span>}
+        <Risks before={view.before} x={x} when={when}/>
       </section>
     </div>
-    {one && hud.plan.sums[0] && sum && hud.plan.impact && (stale ? <span className="warn">{t.stale}</span> : <Effect impact={hud.plan.impact} batch={pick.batch} base={hud.plan.sums[0]} sum={sum} start={hud.start}/>)}
+    {one && hud.plan.sums[0] && sum && hud.plan.impact && (stale ? <span className="warn">{t.stale}</span> : <Effect impact={hud.plan.impact} batches={[pick.batch]} base={hud.plan.sums[0]} sum={sum} start={hud.start}/>)}
     {waiting}
+  </div>;
+}
+
+function Risks({ before, x, when }: {
+  before: GanttView['jobs']['uncovered'];
+  x: { later: { batch: string; delay?: number }[]; after: GanttView['jobs']['uncovered']; estimated: boolean };
+  when: (at: number) => string;
+}) {
+  const t = T.recovery;
+  const key = (r: GanttView['jobs']['uncovered'][number]) => r.order + '/' + r.sku;
+  const gaps = new Map([...before, ...x.after].map(r => [key(r), r]));
+  return <>
+    {x.later.length ? <div className="warn">{t.later} · {x.later.map(b => job(b.batch) + ' ' + (b.delay === undefined ? t.unknown : duration(b.delay))).join(', ')}</div>
+      : <div className="muted">{t.noLater}</div>}
+    {gaps.size ? <div>
+      <b>{t.short}</b>
+      {[...gaps].map(([id, r]) => <div key={id}>
+        {named(db?.customers[r.customer]?.name, r.customer)} · {r.order} · {sku(r.sku)} · {when(r.due)}
+        <strong> · {before.find(l => key(l) === id)?.short ?? 0} → {x.after.find(l => key(l) === id)?.short ?? 0}</strong>
+      </div>)}
+    </div> : <span>{t.none}</span>}
+    {!x.estimated && <span className="muted">{t.uncertain}</span>}
+  </>;
+}
+
+function Combined({ hud, v, actions, stale }: { hud: Hud; v: GanttView; actions: Actions; stale: boolean }) {
+  const [selection, select] = useState('');
+  const [supplier, pick] = useState('');
+  const t = T.recovery;
+  const plan = hud.gantt.combo!;
+  const x = v.combined;
+  if (plan.at !== hud.t || x?.valid === false) return <p className="warn" data-test="combined-stale">{t.review}</p>;
+  if (!holds(hud, 'director')) return <p>{t.director}</p>;
+  if (!x || x.key !== JSON.stringify(plan)) return <p>{T.app.loading}</p>;
+  const when = (at?: number) => at === undefined ? t.unknown : whenText(hud.start, at);
+  const options = x.available.flatMap(({ batch, from, sku }) => {
+    const times = from - DAY > plan.at ? [plan.at, from - DAY] : [plan.at];
+    return times.map(notBefore => ({ id: batch + (notBefore > plan.at ? '/day' : ''), sku, shift: { batch, from, notBefore } }));
+  });
+  const move = options.find(o => o.id === selection) ?? options[0];
+  const delivery = x.offers.find(o => o.offer.po === supplier) ?? x.offers[0];
+  const { shifts, fast } = plan;
+  const [base, sum] = hud.plan.sums;
+  const event = hud.gantt.source?.signal.event;
+  const failures = (r: RunSum) => {
+    const row = event?.kind === 'orderRisk' && r.orders.find(o => o.order === event.order);
+    return row ? t.count(row.fails, r.seeds) : t.outside;
+  };
+  return <div className="recovery combined" data-test="combined">
+    {hud.gantt.source && <b>{hud.gantt.source.row.text}</b>}
+    <div className="recovery-grid">
+      <section className="recovery-pick">
+        {move && <>
+          <label htmlFor="combined-job">{t.pick}</label>
+          <select id="combined-job" value={move.id} onChange={e => select(e.target.value)}>
+            {options.map(o => <option key={o.id} value={o.id}>{job(o.shift.batch)} · {sku(o.sku)} · {when(o.shift.notBefore)}</option>)}
+          </select>
+          <button type="button" onClick={() => actions.editRecovery({ ...plan, shifts: [...shifts, move.shift] })} data-test="combined-add">{t.addShift}</button>
+        </>}
+        {delivery && <>
+          <label htmlFor="combined-po">{t.expedite}</label>
+          <select id="combined-po" value={delivery.offer.po} onChange={e => pick(e.target.value)}>
+            {x.offers.map(o => <option key={o.offer.po} value={o.offer.po}>{o.offer.po} · {named(db?.suppliers[o.supplier]?.name, o.supplier)} · {priceText(o.offer.fee)}</option>)}
+          </select>
+          <span className="muted">{delivery.materials.map(id => named(db?.materials[id]?.name, id)).join(', ')}</span>
+          <span>{when(delivery.offer.from)} → {when(delivery.offer.eta)}</span>
+          <button type="button" onClick={() => actions.editRecovery({ ...plan, fast: [...fast, delivery.offer] })} data-test="combined-fast">{t.expedite} · {priceText(delivery.offer.fee)}</button>
+        </>}
+        {!move && !delivery && <span>{t.noMore}</span>}
+        <div className="combined-risk">
+          <b>{t.load}</b>
+          <Risks before={x.before} x={x} when={when}/>
+          {x.price && (x.price.major || x.price.minor || x.price.formats) ? <small>{priceLine({ ...x.price, later: [] }, job)}</small> : null}
+        </div>
+      </section>
+      <section>
+        <strong data-test="combined-fee">{t.fee} · {priceText(x.fee)}</strong>
+        {fast.length > 0 && <small>{t.includesFee}</small>}
+        {x.dates.map(r => <div className="combined-row" key={r.batch} data-test={'combined-' + r.batch}>
+          <div><b>{job(r.batch)} · {sku(r.sku)}</b>
+            <div>{t.limit} · {when(r.from)} → {when(r.notBefore)}</div>
+            <div>{t.end} · {when(r.was)} → {when(r.end)}
+              {r.end !== undefined && r.was !== undefined && r.end !== r.was &&
+                <b className={r.end > r.was ? 'warn' : 'ok'}> · {duration(r.end - r.was)}</b>}</div>
+          </div>
+          <button type="button" aria-label={t.remove + ' ' + job(r.batch)} onClick={() => actions.editRecovery({ ...plan, shifts: shifts.filter(y => y.batch !== r.batch) })}>{t.remove}</button>
+        </div>)}
+        {fast.map(r => <div className="combined-row" key={r.po} data-test={'combined-' + r.po}>
+          <div><b>{t.expedite} · {r.po} · {priceText(r.fee)}</b><div>{when(r.from)} → {when(r.eta)}</div></div>
+          <button type="button" aria-label={t.remove + ' ' + r.po} onClick={() => actions.editRecovery({ ...plan, fast: fast.filter(y => y.po !== r.po) })}>{t.remove}</button>
+        </div>)}
+      </section>
+    </div>
+    {!stale && base && sum && hud.plan.impact && <>
+      {event?.kind === 'orderRisk' && <b>{event.order} · {t.failed} · {failures(base)} → {failures(sum)}</b>}
+      <Effect impact={hud.plan.impact} batches={shifts.map(r => r.batch)} base={base} sum={sum} start={hud.start}/>
+    </>}
   </div>;
 }

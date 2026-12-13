@@ -1,9 +1,11 @@
-// Восстановление в кампании. Утверждённый план и один перенос до комплектовки.
+// Восстановление в кампании. Переносы до комплектовки и ускорение поставок.
 // Даты из журнала и прогноза. Изменяемый завод и данные двойника сюда не передаются.
 import type { ContentDb } from '../content/types';
 import { DAY } from '../engine/core/calendar';
 import { type Change, type Forecast, forecast } from '../engine/plan/schedule';
-import type { PlantState } from '../engine/types';
+import { fastOffer, validRecovery } from '../engine/plan/recoveryDraft';
+import { editInFrozen, priceOf } from '../engine/plan/price';
+import type { PlantState, RecoveryPlan } from '../engine/types';
 import { disruptionOf, type Signal } from './disruption';
 import { type Jobs, jobsOf } from './jobs';
 
@@ -83,3 +85,39 @@ export function recoveryView(db: ContentDb, s: PlantState, base: Forecast, jobs:
 }
 
 export type RecoveryView = ReturnType<typeof recoveryView>;
+
+// Одно расписание для всех решений. Подставляем только обещанные сроки поставщика.
+// В отличие от прогона здесь нет ни платежей, ни хода времени.
+export function combinedView(db: ContentDb, s: PlantState, base: Forecast, jobs: Jobs, plan: RecoveryPlan) {
+  const key = JSON.stringify(plan);
+  if (!validRecovery(db, s, plan)) return { key, valid: false as const };
+  const { shifts, fast } = plan;
+  const pos = { ...s.pos };
+  for (const x of fast) pos[x.po] = { ...pos[x.po], eta: x.eta };
+  const next = forecast(db, { ...s, pos }, shifts);
+  const after = jobsOf(db, s, next);
+  const first = bounds(db, s, base);
+  const second = bounds(db, s, next);
+  const changed = new Set(shifts.map(x => x.batch));
+  const dates = shifts.map(x => ({
+    ...x, sku: s.batches[x.batch].sku, was: first.get(x.batch)?.end, end: second.get(x.batch)?.end,
+  }));
+  const later = jobs.rows.flatMap(({ id }) => {
+    const was = first.get(id)?.end;
+    const end = second.get(id)?.end;
+    return !changed.has(id) && was !== undefined && (end === undefined || end > was)
+      ? [{ batch: id, delay: end === undefined ? undefined : end - was }] : [];
+  });
+  const available = jobs.rows.filter(r => !changed.has(r.id) && r.status === 'reserved' && r.notBefore > s.t)
+    .map(r => ({ batch: r.id, from: r.notBefore, sku: r.sku }));
+  const offers = Object.values(s.pos).flatMap(po => {
+    if (po.status !== 'ordered' || fast.some(x => x.po === po.id)) return [];
+    const x = fastOffer(db, s, po.id);
+    return x ? [{ offer: x, supplier: po.supplier, materials: po.lines.map(l => l.material) }] : [];
+  });
+  const edit = { changes: shifts };
+  return { key, valid: true as const, available, offers, dates, later,
+    fee: fast.reduce((total, x) => total + x.fee, 0),
+    price: editInFrozen(db, s, edit) ? priceOf(db, s, base, next, edit) : undefined,
+    before: jobs.uncovered, after: after.uncovered, estimated: after.tail !== undefined && after.pub !== undefined };
+}

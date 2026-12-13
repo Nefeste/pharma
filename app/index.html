@@ -506,6 +506,14 @@
     .recovery-pick select { width: 100%; min-width: 0; }
     .recovery-pick button { align-self: flex-start; margin-top: auto; }
     .combined .recovery-pick button { margin-top: 0; }
+    .resource-picker summary { cursor: pointer; font-weight: 600; color: var(--accent-hover); }
+    .resource-picker[open] > :not(summary) { display: block; margin-top: var(--sp-4); }
+    .saved-plans input { font: inherit; background: var(--wash); color: inherit; border: 1px solid var(--line); padding: var(--sp-3); min-width: 0; }
+    .variant-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: var(--sp-5); }
+    .variant-list:empty { display: none; }
+    .variant-list > div { display: grid; gap: var(--sp-3); overflow-wrap: anywhere; border-left: 2px solid var(--accent); padding-left: var(--sp-4); }
+    .variant-list button { margin-right: var(--sp-3); }
+    .gsum th { overflow-wrap: anywhere; }
     .combined-risk { display: grid; gap: var(--sp-4); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
     .recovery .ok { color: var(--ok-text); }
     .recovery .warn { color: var(--warn); }

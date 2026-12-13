@@ -37,6 +37,7 @@ export interface SaveMeta {
   cash?: number;
   /** вид окна: камера и места игрока */
   view?: unknown;
+  savedPlans?: unknown;
 }
 
 export interface SaveRow {

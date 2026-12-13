@@ -154,6 +154,7 @@ export interface Hud {
     /** вкладка (Б6а): полосы расписания, список заданий или, с Б6б, план запуска, с Б6в — прогноз, с Б6д — материалы; отбор списка */
     tab?: 'jobs' | 'launch' | 'forecast' | 'mrp' | 'recovery';
     combo?: RecoveryPlan;
+    savedPlans?: SavedRecovery[];
     recoverBatch?: string;
     source?: { signal: Signal; row: { text: string; go?: Go }; existing: boolean };
     /** вид вкладки «Материалы» (Б6д): потребность в материалах — свой вид, дорогой, не чаще раза в секунду */
@@ -223,6 +224,12 @@ export interface Hud {
 export const REF_TABS = ['products', 'materials', 'recipes', 'equipment', 'places', 'lab', 'people', 'partners', 'docs'] as const;
 export type RefTab = (typeof REF_TABS)[number];
 
+export type SavedRecovery = { name: string; plan: RecoveryPlan };
+
+export function hasDecisions(p: RecoveryPlan) {
+  return !!(p.shifts.length || p.fast.length || p.measures?.length);
+}
+
 export function combinedReady(h: Hud) {
   const { combo, view, open } = h.gantt;
   return !!(open && combo && combo.at === h.t && view?.combined?.valid &&
@@ -250,6 +257,7 @@ export interface PlanRun {
   at?: number;
   sums: (RunSum | undefined)[];
   impact?: PlanImpact;
+  comparison?: { plans: SavedRecovery[]; impacts: (PlanImpact | undefined)[] };
   batches: Record<string, BatchLabel>;
   ms?: number;
   error?: string;
@@ -484,7 +492,7 @@ export interface Actions {
   approveDraft(): void;
   resetDraft(): void;
   /** прогон плана: «как сейчас» и черновик, если он есть, — во втором потоке; прервать */
-  runPlan(): void;
+  runPlan(compare?: boolean): void;
   stopPlan(): void;
   /**
    * доска расследования: открыть или закрыть; открыть на расследовании; шаг — команда `investigate`; решение — команда
@@ -568,7 +576,10 @@ export interface Actions {
   recoverNotice(id: number): void;
   recoverBatch(batch: string): void;
   recoverDraft(): void;
-  combineRecovery(): void;
+  combineRecovery(blank?: boolean): void;
+  saveRecovery(name: string): void;
+  openRecovery(name: string): void;
+  deleteRecovery(name: string): void;
   editRecovery(plan: RecoveryPlan): void;
   /**
    * прогноз продаж (Б6в): позиция или продукт «прогноза против факта»; правка прогноза планирования — команда `forecast`

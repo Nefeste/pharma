@@ -38,7 +38,8 @@ import { capaName, headText } from '../ui/capa';
 import { useDb } from '../ui/db';
 import { cancelsOf, commandsOf, draftKey, freshOf, ordersOf, prune, pruneDrop, pruneRoutes, routesOf, toggleDrop, upsert, upsertRoute } from '../ui/draft';
 import { draftCommands, draftKey as policyKey, sameValue } from '../ui/policy';
-import { type Actions, campaignDay, combinedReady, holds, type Hud, LIVE, LOAD_STEPS, NO_POLICY_RUN, NO_RUN, PLAN_RUN, POLICY_RUN, type Speed, type Store } from '../ui/store';
+import { canSave, restorePlans } from '../ui/recoveryPlans';
+import { type Actions, campaignDay, combinedReady, hasDecisions, holds, type Hud, LIVE, LOAD_STEPS, NO_POLICY_RUN, NO_RUN, PLAN_RUN, POLICY_RUN, type Speed, type Store } from '../ui/store';
 import { type ArtMode, loadArt } from './art';
 import { Builder, type Cell, clsName, resultText, thingName, whyText } from './build';
 import { Labels } from './labels';
@@ -68,7 +69,7 @@ export const RATE: Record<Speed, number> = { 0: 0, 1: 60, 2: 300, 3: 1200, 4: 72
 
 /** Промотка: кусок игровых секунд на кадр и предел отставания, при котором поток получает новый кусок. */
 /** Окно расписания закрыли или открыли: черновик, отмены, срочные задания, окно времени, вкладка и отбор остаются. */
-const ganttKept = (g: Hud['gantt']) => ({ ...(g.combo ? { combo: g.combo, source: g.source } : {}), days: g.days, draft: g.draft, urgent: g.urgent, drop: g.drop, ...(g.routes ? { routes: g.routes } : {}), ...(g.from !== undefined ? { from: g.from } : {}), ...(g.tab ? { tab: g.tab } : {}), ...(g.jobs ? { jobs: g.jobs } : {}) });
+const ganttKept = (g: Hud['gantt']) => ({ savedPlans: g.savedPlans, ...(g.combo ? { combo: g.combo, source: g.source } : {}), days: g.days, draft: g.draft, urgent: g.urgent, drop: g.drop, ...(g.routes ? { routes: g.routes } : {}), ...(g.from !== undefined ? { from: g.from } : {}), ...(g.tab ? { tab: g.tab } : {}), ...(g.jobs ? { jobs: g.jobs } : {}) });
 
 const FF_CHUNK = 1800;
 /** Ответ на команду окна — извещение не позже стольких мс после неё (гипотеза: срез идёт каждые 50–250 мс) */
@@ -311,7 +312,9 @@ export class Game {
       const p = store.get().plan;
       const sums = [...p.sums];
       sums[m.index] = m.sum;
-      store.set({ plan: { ...p, at: m.at, sums, impact: m.impact, batches: { ...p.batches, ...m.batches } } });
+      const comparison = p.comparison && { ...p.comparison, impacts: [...p.comparison.impacts] };
+      if (comparison) comparison.impacts[m.index] = m.impact;
+      store.set({ plan: { ...p, at: m.at, sums, comparison, impact: comparison ? undefined : m.impact, batches: { ...p.batches, ...m.batches } } });
     };
     g.planner.onSeed = m => {
       if (g.planFor === 'policies') g.policySeed(m.index, m.k);
@@ -416,7 +419,7 @@ export class Game {
       this.notices.length = 0;
       const g = this.store.get().gantt;
       // Идентификаторы заданий могут повториться в другом сохранении.
-      if (g.open || g.draft.length || g.urgent.length || g.drop.length || g.routes?.length || this.store.get().plan !== NO_RUN) {
+      if (g.open || g.combo || g.savedPlans?.length || g.draft.length || g.urgent.length || g.drop.length || g.routes?.length || this.store.get().plan !== NO_RUN) {
         this.actions.stopPlan();
         this.store.set({ gantt: { open: false, days: g.days, draft: [], urgent: [], drop: [] }, plan: NO_RUN });
         this.sendViews();
@@ -873,7 +876,7 @@ export class Game {
     if (h.campaign.open || h.seats.open) return Promise.resolve(null);
     const run = async () => {
       const json = await this.client.save();
-      const meta: SaveMeta = { kind, savedAt: new Date().toISOString(), version: this.store.get().version ?? '', scenario: this.scenario.id, start: this.store.get().start, t: this.t, view: this.viewOf() };
+      const meta: SaveMeta = { kind, savedAt: new Date().toISOString(), version: this.store.get().version ?? '', scenario: this.scenario.id, start: this.store.get().start, t: this.t, savedPlans: h.gantt.savedPlans, view: this.viewOf() };
       const bytes = await gzip(json);
       if (kind === 'auto') await writeAuto(this.disk, bytes, meta);
       else await writeSlot(this.disk, kind === 'exit' ? 'exit' : await nextManual(this.disk), bytes, meta);
@@ -907,6 +910,8 @@ export class Game {
         this.ff = false;
         this.store.set({ campaign: { open: false }, seats: { open: false, pick: [] }, menu: { ...this.store.get().menu, open: false } });
         if (row?.meta?.view) this.applyView(row.meta.view);
+        const savedPlans = restorePlans(row?.meta?.savedPlans);
+        if (savedPlans.length) this.store.set({ gantt: { ...this.store.get().gantt, savedPlans, tab: 'recovery' } });
         this.pushNotice(() => T.saves.loaded(row?.meta ? whenText(row.meta.start, row.meta.t) : slot));
       }
     } catch (e) {
@@ -1307,7 +1312,7 @@ export class Game {
       // Расписание — команда производства (3е); пост не у игрока — черновик уходит планированию одной запиской (Б5д)
       const h = this.store.get();
       if (h.gantt.combo) {
-        if (!combinedReady(h)) return;
+        if (!combinedReady(h) || !hasDecisions(h.gantt.combo)) return;
         this.client.command({ kind: 'recoverPlan', plan: h.gantt.combo });
         this.actions.resetDraft();
         return;
@@ -1336,19 +1341,25 @@ export class Game {
       this.store.set({ gantt: { ...g, draft: [], urgent: [], drop: [], routes: [] } });
       this.sendViews();
     },
-    runPlan: () => {
+    runPlan: compare => {
       // «как сейчас» и черновик, если он есть, — на одних и тех же зёрнах; снимок — строкой от потока расчёта
       const h = this.store.get();
       if (h.plan.running || h.policies.run.running) return;
       const { combo } = h.gantt;
-      if (combo && !combinedReady(h)) return;
+      const plans = compare ? h.gantt.savedPlans : undefined;
+      if (compare && (!combo || !plans || plans.length < 2 ||
+          (hasDecisions(combo) && !plans.some(x => JSON.stringify(x.plan) === JSON.stringify(combo))) ||
+          !plans.every(x => h.gantt.view?.eligible?.includes(JSON.stringify(x.plan))))) return;
+      if (combo && (!combinedReady(h) || !compare && !hasDecisions(combo))) return;
       this.planFor = 'gantt';
       const { draft, urgent, drop } = h.gantt;
       const routes = h.gantt.routes ?? [];
       // отмены черновика (Б6а) — команды варианта, первыми; маршрут (Б7г) — последним
       const changes: Command[] = combo ? [{ kind: 'recoverPlan', plan: combo }] : [...cancelsOf(drop), ...commandsOf(draft), ...ordersOf(urgent), ...routesOf(routes)];
-      const variants: Command[][] = [[], ...(changes.length > 0 ? [changes] : [])];
-      this.store.set({ plan: { ...NO_RUN, running: true, variants: variants.length, key: combo ? JSON.stringify(combo) : draftKey(draft, urgent, drop, routes) } });
+      const variants: Command[][] = plans
+        ? [[], ...plans.map(({ plan }): Command[] => [{ kind: 'recoverPlan', plan }])]
+        : [[], ...(changes.length > 0 ? [changes] : [])];
+      this.store.set({ plan: { ...NO_RUN, running: true, variants: variants.length, comparison: plans ? { plans, impacts: [] } : undefined, key: combo ? JSON.stringify(combo) : draftKey(draft, urgent, drop, routes) } });
       const seq = ++this.planSeq;
       void this.client.save().then(json => {
         // прервали или прогнали заново, пока снимок шёл, — этого прогона нет
@@ -1477,9 +1488,44 @@ export class Game {
       this.store.set({ gantt: { ...g, recoverBatch: preview.pick.key, draft: [change], source: g.source && { ...g.source, existing: false } } });
       this.sendViews();
     },
-    combineRecovery: () => {
+    saveRecovery: name => {
+      const h = this.store.get();
+      const { combo, savedPlans = [] } = h.gantt;
+      if (!combo || !combinedReady(h) || !hasDecisions(combo) || !canSave(savedPlans, name, combo)) return;
+      this.actions.stopPlan();
+      this.store.set({ gantt: { ...h.gantt, savedPlans: [...savedPlans, { name: name.trim(), plan: combo }] }, plan: NO_RUN });
+      this.sendViews();
+    },
+    deleteRecovery: name => {
+      const h = this.store.get();
+      if (!holds(h, 'director') || !h.gantt.savedPlans) return;
+      this.actions.stopPlan();
+      this.store.set({ gantt: { ...h.gantt, savedPlans: h.gantt.savedPlans.filter(r => r.name !== name) }, plan: NO_RUN });
+      this.sendViews();
+    },
+    openRecovery: name => {
       const h = this.store.get();
       const g = h.gantt;
+      const item = g.savedPlans?.find(r => r.name === name);
+      if (g.combo && hasDecisions(g.combo) && !g.savedPlans?.some(r => JSON.stringify(r.plan) === JSON.stringify(g.combo))) return;
+      if (!item || !g.open || g.tab !== 'recovery' || !holds(h, 'director') || g.drag || g.draft.length || g.urgent.length ||
+          g.drop.length || g.routes?.length || item.plan.at !== h.t || !g.view?.eligible?.includes(JSON.stringify(item.plan))) return;
+      this.actions.setSpeed(0);
+      this.actions.stopPlan();
+      this.store.set({ gantt: { ...g, combo: item.plan, source: undefined }, plan: NO_RUN });
+      this.sendViews();
+    },
+    combineRecovery: blank => {
+      const h = this.store.get();
+      const g = h.gantt;
+      if (blank && g.open && g.tab === 'recovery' && holds(h, 'director') && !g.drag && !g.combo && !g.draft.length &&
+          !g.drop.length && !g.urgent.length && !g.routes?.length && g.view?.now === h.t) {
+        this.actions.setSpeed(0);
+        this.actions.stopPlan();
+        this.store.set({ gantt: { ...g, combo: { at: h.t, shifts: [], fast: [] } }, plan: NO_RUN });
+        this.sendViews();
+        return;
+      }
       const r = g.view?.recovery;
       const x = r?.preview;
       if (!g.open || g.tab !== 'recovery' || !holds(h, 'director') || g.combo || g.drag || (g.source?.existing && g.draft.length) ||
@@ -1496,7 +1542,6 @@ export class Game {
     editRecovery: combo => {
       const h = this.store.get();
       if (!combinedReady(h) || combo.at !== h.t) return;
-      if (!combo.shifts.length && !combo.fast.length) return this.actions.resetDraft();
       this.actions.stopPlan();
       this.store.set({ gantt: { ...h.gantt, combo }, plan: NO_RUN });
       this.sendViews();
@@ -2161,7 +2206,7 @@ export class Game {
       ...(h.gantt.drop.length > 0 ? { drop: [...h.gantt.drop] } : {}),
       ...((h.gantt.routes ?? []).length > 0 ? { routes: [...h.gantt.routes!] } : {}),
     };
-    if (h.gantt.open) list.push({ id: 'gantt', view: 'gantt', ...this.ganttWindow(h.gantt.from, h.gantt.days), ...draft, ...(h.gantt.tab === 'recovery' ? { combo: h.gantt.combo, recovery: h.gantt.recoverBatch ?? '', signal: h.gantt.source?.signal } : {}), ...(h.gantt.tab === 'launch' ? { launch: true as const } : {}), ...(h.gantt.tab === 'forecast' ? { forecast: h.gantt.fcKey ? { key: h.gantt.fcKey } : {} } : {}) });
+    if (h.gantt.open) list.push({ id: 'gantt', view: 'gantt', ...this.ganttWindow(h.gantt.from, h.gantt.days), ...draft, ...(h.gantt.tab === 'recovery' ? { combo: h.gantt.combo, savedPlans: h.gantt.savedPlans?.map(r => r.plan), recovery: h.gantt.recoverBatch ?? '', signal: h.gantt.source?.signal } : {}), ...(h.gantt.tab === 'launch' ? { launch: true as const } : {}), ...(h.gantt.tab === 'forecast' ? { forecast: h.gantt.fcKey ? { key: h.gantt.fcKey } : {} } : {}) });
     if (h.gantt.open && h.gantt.drag) list.push({ id: 'ghost', view: 'ghost', ...h.gantt.drag, ...draft });
     // вкладка «Материалы» (Б6д) — свой вид: потребность в материалах дорога, её собирают не чаще раза в секунду
     if (h.gantt.open && h.gantt.tab === 'mrp') list.push({ id: 'mrp', view: 'mrp' });

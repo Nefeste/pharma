@@ -65,6 +65,22 @@ describe('двойник', () => {
     }
   });
 
+  test('двойник восстанавливает расхождение по закрытой сверке независимо от скрытого счётчика', () => {
+    const a = newPlant(db, { scenario: 'scn.c1' });
+    const b = structuredClone(a);
+    const id = Object.values(a.batches).find(x => x.pack?.recon && x.pack.lost)!.id;
+    const expected = a.batches[id].pack!.lost;
+    const rows = structuredClone(a.batches[id].pack!.recon);
+    delete b.batches[id].pack!.lost;
+    blind(db, a, 0);
+    blind(db, b, 0);
+    for (const p of [a, b]) {
+      expect(p.batches[id].pack!.lost).toBe(expected);
+      expect(p.batches[id].pack!.recon).toEqual(rows);
+      expect(check(db, p)).toEqual([]);
+    }
+  });
+
   test('измеренное лабораторией — рядом с результатом; не измеренное — в пределах разброса; причин нет', () => {
     const c: PlantState = structuredClone(line);
     blind(db, c, 0);

@@ -5,6 +5,7 @@ export type Order = Windows<string | null>;
 export interface Sale {
   id: string;
   firm?: boolean;
+  due?: 2 | 3 | 4;
   staff: Windows<boolean>;
   price: Windows<number>;
   cost: Windows<number>;
@@ -18,12 +19,13 @@ export interface Section {
 }
 
 const slots = [0, 1, 2] as const;
-type Reason = 'machine' | 'staff' | 'material' | 'occupied';
+type Reason = 'deadline' | 'machine' | 'staff' | 'material' | 'occupied';
 interface Conflict { id: string; window: number; reasons: Reason[] }
 
 function validate(s: Section, order: Order) {
   const ids = new Set(s.rows.map(r => r.id));
   if (!s.salesVersion || ids.has('') || ids.size !== s.rows.length || ids.size > 3) throw new Error('sales');
+  if (s.rows.some(r => r.due !== undefined && ![2, 3, 4].includes(r.due))) throw new Error('deadline');
   const jobs = order.filter(id => id !== null);
   if (order.length !== 3 || new Set(jobs).size !== jobs.length || jobs.some(id => !ids.has(id))) throw new Error('order');
   if (s.material.length !== 3 || s.material.some((v, i) => !Number.isSafeInteger(v) || v < (s.material[i - 1] ?? 0))) {
@@ -41,6 +43,7 @@ function validate(s: Section, order: Order) {
 
 function blocked(s: Section, row: Sale, i: number, used: number) {
   const reasons: Reason[] = [];
+  if (i + 2 > (row.due ?? 4)) reasons.push('deadline');
   if (!s.machine[i]) reasons.push('machine');
   if (!row.staff[i]) reasons.push('staff');
   if (used >= s.material[i]) reasons.push('material');

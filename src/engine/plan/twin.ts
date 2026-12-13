@@ -154,7 +154,17 @@ export function blind(db: ContentDb, s: PlantState, k: number) {
       return t;
     });
     b.causes = [];
-    if (b.pack?.lost !== undefined) b.pack.lost = 0;
+    // В закрытой сверке разница уже наблюдаема. Упаковка и вкладыш относятся к одним и тем же пачкам.
+    const job = b.pack;
+    if (job) {
+      delete job.lost;
+      const row = job.recon?.[0];
+      if (row) {
+        const qty = db.skus[job.sku].carton.find(l => l.material === row.material)?.qty;
+        const gap = row.issued - row.used - row.spoiled - row.returned;
+        if (qty && gap > 0 && gap % qty === 0) job.lost = gap / qty;
+      }
+    }
     noiseOf(db, b);
   }
   // балк и ГП: измеренное лабораторией — рядом с результатом, остальное — как у их серии в двойнике; серия — как её балк

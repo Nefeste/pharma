@@ -197,6 +197,30 @@ export function range(xs: number[]): Range | undefined {
   return [v[0], v[Math.floor((v.length - 1) / 2)], v[v.length - 1]];
 }
 
+/** На одном снимке и горизонте. Медиана разностей по одним и тем же зёрнам сохраняет связь вариантов.
+ * Задание, ушедшее за горизонт, нельзя просто выкинуть из оценки задержки. */
+export function pairedDelay(batch: string, original: readonly Pick<SeedOut, 'seed' | 'batches'>[], shifted: readonly Pick<SeedOut, 'seed' | 'batches'>[]) {
+  const ends = (runs: typeof original) => {
+    const bySeed = new Map<number, number | undefined>();
+    for (const run of runs) {
+      if (bySeed.has(run.seed)) throw new Error('duplicate seed');
+      bySeed.set(run.seed, run.batches.find(b => b.batch === batch)?.bulk);
+    }
+    return bySeed;
+  };
+  const a = ends(original);
+  const b = ends(shifted);
+  const missing: number[] = [];
+  const pairs: { seed: number; delay: number }[] = [];
+  for (const seed of [...new Set([...a.keys(), ...b.keys()])].sort((x, y) => x - y)) {
+    const from = a.get(seed);
+    const to = b.get(seed);
+    if (from === undefined || to === undefined) missing.push(seed);
+    else pairs.push({ seed, delay: to - from });
+  }
+  return { batch, pairs, missing, range: missing.length ? null : range(pairs.map(p => p.delay)) ?? null };
+}
+
 /** Итог варианта по зёрнам. */
 export interface RunSum {
   seeds: number;

@@ -7,7 +7,7 @@ import { apply, MORNING, newPlant } from '../../src/engine/engine';
 import { check } from '../../src/engine/invariants';
 import { mrpPlan } from '../../src/engine/plan/mrp';
 import { editInFrozen, editPrice, priceDays } from '../../src/engine/plan/price';
-import { runPlan } from '../../src/engine/plan/run';
+import { pairedDelay, runPlan } from '../../src/engine/plan/run';
 import { sopBest } from '../../src/engine/plan/sop';
 import { forecast } from '../../src/engine/plan/schedule';
 import { fromSave, toSave } from '../../src/engine/save';
@@ -62,12 +62,15 @@ function planning(s: PlantState, simulate: boolean) {
       seed, orders, cash, released, switches, batches: batches.filter(b => b.batch === task.id || price.later.some(l => l.batch === b.batch)),
     }));
   const trials = simulate ? { original: run([]), shifted: run([shift]) } : undefined;
+  const delays = trials && price.later.map(l => ({
+    forecast: l.sec, ...pairedDelay(l.batch, trials.original, trials.shifted),
+  }));
   if (fingerprint(s) !== before) throw new Error('Расчёт изменил завод');
-  return { sop, trials, mrp: { missing, rows: mrp.rows.length, orders: mrp.planned.length },
+  return { sop, trials, delays, mrp: { missing, rows: mrp.rows.length, orders: mrp.planned.length },
     days, bars: base.bars.length, stuck: base.stuck, edit, frozen, price };
 }
 
-function startWeek() {
+export function startWeek() {
   const s = newPlant(db, { scenario: 'scn.c1' });
   const seat = { kind: 'seat', seats: ['director'] } satisfies Command;
   issue(s, seat);

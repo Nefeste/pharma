@@ -11,7 +11,9 @@ import type { Ymd } from './core/calendar';
 import type { RngState } from './core/rng';
 
 /** Версия схемы сохранения. Изменился формат — шаг миграции (src/engine/save.ts) и образец в тестах. */
-export const SCHEMA = 58;
+export const SCHEMA = 59;
+/** Общий срок прогноза и разбора исполнения в кампании. */
+export const PLAN_DAYS = 14;
 
 // ---------------------------------------------------------------- склад
 
@@ -2109,6 +2111,8 @@ export interface HeadsState {
  * медленнее, docs/02-architecture.md, §1).
  */
 export interface PlanningState {
+  /** Первым идёт последнее утверждение директора. */
+  executions?: import('./plan/execution').Execution[];
   /**
    * сменно-суточные задания (Б6б; src/engine/daily.ts) за срок геймдизайна (§9.4), последнее — сутки, которые идут;
    * правила их не читают. Нет — заданий не ставят: так у копии прогона плана; сохранения до схемы 40 начинают их
@@ -2490,7 +2494,7 @@ export interface RecoveryPlan {
 
 /** Команда — единственный способ изменить состояние (docs/02-architecture.md, §7). */
 export type Command =
-  | { kind: 'recoverPlan'; plan: RecoveryPlan }
+  | { kind: 'recoverPlan'; plan: RecoveryPlan; name?: string; prediction?: import('./plan/execution').Prediction }
   | SelfInspectionCommand
   /** течение времени */
   | { kind: 'advance'; seconds: number }

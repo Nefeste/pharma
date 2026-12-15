@@ -131,6 +131,16 @@ export function waitEnd(db: ContentDb, s: PlantState, t: Task) {
 
 function addWait(db: ContentDb, s: PlantState, d: DayLoss, t: Task, why: WaitCause, sec: number) {
   if (sec <= 0 || PLANNED.has(t.kind)) return;
+  // Для разбора оставляем один наблюдаемый отрезок, без суммы одновременных ожиданий.
+  const review = s.planning?.executions?.[0];
+  if (t.batch && review && !review.closed &&
+      (t.kind === 'stage' || t.kind === 'carry' || t.kind === 'pick' || t.kind === 'transfer') &&
+      ['waiting', 'reserved', 'kitting', 'process'].includes(s.batches[t.batch]?.status)) {
+    const job = review.jobs.find(j => j.batch === t.batch);
+    const from = Math.max(review.plan.at, s.t - sec);
+    if (job && s.t > from && (!job.wait || s.t - from > job.wait.to - job.wait.from))
+      job.wait = { why, from, to: s.t };
+  }
   const w = (d.wait[AREA[t.kind]] ??= {});
   w[why] = (w[why] ?? 0) + sec;
   const x = spotOf(d, taskSpot(db, s, t));

@@ -39,6 +39,7 @@ import { leaveCommand, leaveHour } from './leave';
 import { lineDone, lineEvent, lineHour, lineStep, lineUpdate, newLines } from './line';
 import { maintainCommand, maintDone, maintStep, newParts, spareArrives } from './maint';
 import { commerceHour } from './commerce';
+import { beginExecution, closeExecution } from './plan/execution';
 import { validRecovery } from './plan/recoveryDraft';
 import { editInFrozen, editPrice } from './plan/price';
 import { forecastCommand, forecastHour, newForecast, replan, runForecast } from './forecast';
@@ -320,6 +321,7 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
       // комплектовку, иначе первое задание может занять ресурс следующего.
       if (!validRecovery(db, s, plan)) return [{ kind: 'refused', cmd: cmd.kind, why: 'planChanged' }];
       const notices: Notice[] = [];
+      beginExecution(db, s, cmd);
       // Все распоряжения принимаются до общей раздачи работ. Допуск к новой
       // профессии появится только после обычного обучения и проверки.
       for (const m of plan.measures ?? []) {
@@ -622,6 +624,9 @@ export function catchUp(db: ContentDb, s: PlantState, more?: More): Notice[] {
   if (target === undefined) return notices;
   for (;;) {
     const next = nextTime(s.agenda);
+    const review = s.planning.executions?.[0];
+    if (review && !review.closed && target >= review.until && (next === undefined || next > review.until))
+      closeExecution(liveOf(db, s.portfolio?.docs), s, review);
     if (next === undefined || next > target) break;
     const due = popDue(s.agenda, target)!;
     s.t = Math.max(s.t, due.t);

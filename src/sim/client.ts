@@ -103,7 +103,11 @@ export class SimClient {
   /** когда окно последний раз отправило команду (`performance.now()`, мс) — звук найма и отказа звучит только в ответ */
   commandAt = Number.NEGATIVE_INFINITY;
 
+  // Любое распоряжение на паузе может изменить условия уже готового прогона.
+  revision = 0;
+
   command(cmd: Command) {
+    this.revision++;
     this.commandAt = typeof performance === 'undefined' ? 0 : performance.now();
     this.post({ kind: 'command', cmd });
   }

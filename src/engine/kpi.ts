@@ -653,21 +653,8 @@ const CALC: Record<string, Calc> = {
   revenue: c => Object.values(c.s.shipments).reduce((n, x) => n + (inside(x.t, c.p.from, c.p.to) ? x.sum : 0), 0),
   // пачки отгрузок месяца × маржинальный доход пачки позиции — по ценам пар в силе (Б6г)
   margin: c => {
-    const plan = c.db.scenarios[c.s.scenario].plan;
-    if (!plan) return undefined;
-    const skuOf = new Map(plan.items.map(i => [c.db.skus[i.sku].fg, i.sku]));
-    const per = new Map<string, number>();
-    let n = 0;
-    for (const x of Object.values(c.s.shipments)) {
-      if (!inside(x.t, c.p.from, c.p.to)) continue;
-      for (const k of x.cases) {
-        const sku = skuOf.get(c.s.lots[k.lot]?.material);
-        if (!sku) continue;
-        if (!per.has(sku)) per.set(sku, packMargin(c.db, c.s, sku).margin);
-        n += k.qty * per.get(sku)!;
-      }
-    }
-    return n;
+    const rows = shipmentMargins(c.db, c.s, c.p.from, c.p.to);
+    return rows && Object.values(rows).reduce((n, r) => n + r.value, 0);
   },
   // месяцы периода, закрытые к этому мигу; записи с запаздыванием нет — нет и значения
   fcErr: c => shares(lagError(c.s, 'sales', monthAt(c.s, c.p.from), monthAt(c.s, c.p.to - 1) + 1))?.wape,
@@ -839,3 +826,22 @@ export function closedShifts(s: PlantState, from: number, to: number) {
 /** Контекст расчёта за период — для видов: «Почему?» каждого показателя читает те же записи. */
 export const kpiCtx = ctxOf;
 export type KpiCtx = Ctx;
+
+/** Тот же состав отгрузок для показателя продаж и разбора отклонений по позициям. */
+export function shipmentMargins(db: ContentDb, s: PlantState, from: number, to: number) {
+  const plan = db.scenarios[s.scenario].plan;
+  if (!plan) return undefined;
+  const skuOf = new Map(plan.items.map(i => [db.skus[i.sku].fg, i.sku]));
+  const rows: Record<string, { qty: number; unit: number; value: number }> = {};
+  for (const x of Object.values(s.shipments)) {
+    if (!inside(x.t, from, to)) continue;
+    for (const k of x.cases) {
+      const sku = skuOf.get(s.lots[k.lot]?.material);
+      if (!sku) continue;
+      const r = rows[sku] ??= { qty: 0, unit: packMargin(db, s, sku).margin, value: 0 };
+      r.qty += k.qty;
+      r.value += k.qty * r.unit;
+    }
+  }
+  return rows;
+}

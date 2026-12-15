@@ -7,6 +7,7 @@
 import type { ContentDb } from '../content/types';
 import { batchNo } from '../engine/batchno';
 import { DAY, daysFromCivil, HOUR } from '../engine/core/calendar';
+import { observe } from '../engine/plan/execution';
 import { validRecovery } from '../engine/plan/recoveryDraft';
 import { editInFrozen, frozenEdge, priceOf } from '../engine/plan/price';
 import { frozenOf } from '../engine/planner';
@@ -112,6 +113,7 @@ export interface GanttView {
   assets: Record<string, AssetInfo>;
   /** задания на серию и заказы без покрытия (Б6а) — по прогону с черновиком */
   jobs: Jobs;
+  executions?: ReturnType<typeof executionViews>;
   eligible?: string[];
   combined?: ReturnType<typeof combinedView>;
   recovery?: RecoveryView;
@@ -253,6 +255,13 @@ function routableAll(db: ContentDb, s: PlantState, ids: Iterable<string>): Recor
   return out;
 }
 
+function executionViews(db: ContentDb, s: PlantState) {
+  return (s.planning.executions ?? []).map(({ closed, ...e }) => {
+    const { prediction, ...record } = e;
+    return { ...record, prediction, facts: closed ?? observe(db, s, e), final: !!closed };
+  });
+}
+
 export function ganttView(db: ContentDb, s: PlantState, q: GanttQuery): GanttView {
   const base = forecast(db, s);
   const draft = q.draft ?? [];
@@ -315,6 +324,7 @@ export function ganttView(db: ContentDb, s: PlantState, q: GanttQuery): GanttVie
     routable: routableAll(db, s, ids),
     assets,
     jobs,
+    ...(q.recovery !== undefined && !q.combo && s.planning.executions ? { executions: executionViews(db, s) } : {}),
     ...(q.savedPlans ? { eligible: q.savedPlans.filter(p => validRecovery(db, s, p)).map(p => JSON.stringify(p)) } : {}),
     ...(q.combo && !changed ? { combined: combinedView(db, s, base, jobs, q.combo) } : {}),
     ...(recovery ? { recovery } : {}),

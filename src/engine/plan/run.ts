@@ -6,7 +6,7 @@ import { DAY, momentOf } from '../core/calendar';
 import { P_ONE } from '../core/rng';
 import { apply } from '../engine';
 import { MODED, modeOf } from '../heads';
-import { kpiPick, kpiSnapshot, otIn, sincePeriod } from '../kpi';
+import { kpiPick, kpiSnapshot, otIn, shipmentMargins, sincePeriod } from '../kpi';
 import { oee, type Switches, switchesOf } from '../lean';
 import { planOf } from '../plant';
 import type { Command, HeadsState, LineDay, PlantState } from '../types';
@@ -33,6 +33,7 @@ export interface SeedOut {
   cash: number;
   /** Маржинальный доход отгрузок по правилам показателя продаж, копейки. */
   margin?: number;
+  sales?: ReturnType<typeof shipmentMargins>;
   /** OEE линий за горизонт — ключевой машины, доли 1/10 000 */
   lines: { line: string; oee?: number }[];
   /** доля горизонта под стадиями — по помещениям, под упаковкой — по линиям, доли 1/10 000 */
@@ -113,6 +114,7 @@ function measure(db: ContentDb, c: PlantState, from: number, to: number, seed: n
     batches,
     cash: c.cash.balance,
     ...(margin !== undefined ? { margin } : {}),
+    ...(c.planning.executions?.length ? { sales: shipmentMargins(db, c, from, to) } : {}),
     lines: plan.plant.lines.map(l => {
       const o = horizonOee(days.flatMap(d => (d.lines[l.id] ? [d.lines[l.id]] : [])));
       return { line: l.id, ...(o !== undefined ? { oee: o } : {}) };
@@ -159,7 +161,7 @@ export function runSeed(db: ContentDb, s: PlantState, variant: Command[], o: Run
   // руководитель решит, как сейчас; «Веду сам» — ведёт ООК, как «советует» — как «сам»
   const memos = s.journal.filter(r => r.memo && !r.memo.end);
   // план здания на месте не меняется (Б7а): копия делит его с заводом, и разбор плана (`planOf`) не считается на каждое зерно
-  const { daily: _daily, ...planning } = s.planning;
+  const { daily: _daily, executions: _executions, ...planning } = s.planning;
   // стройку прогон не повторяет (Б7б): шаги отмены — без копии, перестраиваемое и сносимое — как у завода
   const build = s.build ? { build: { ...s.build, undo: [] } } : {};
   const c: PlantState = {

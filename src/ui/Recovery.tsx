@@ -6,6 +6,7 @@ import type { GanttView } from '../sim/plan';
 import { DAY } from '../engine/core/calendar';
 import { priceLine } from './price';
 import { db } from './db';
+import { ExecutionReview } from './Execution';
 import { MeasureRows, ResourcePicker, SavedPlans } from './RecoveryOptions';
 import { type Actions, type Hud, holds, hasDecisions } from './store';
 
@@ -117,7 +118,23 @@ function Incident({ hud, v, actions, materials, stale }: {
   </>;
 }
 
-export function Recovery({ hud, actions, v, stale, materials, whyText }: {
+export function Recovery(props: Parameters<typeof Editor>[0]) {
+  const [review, show] = useState(false);
+  const reports = props.v.executions;
+  if (!reports?.length || props.hud.gantt.combo) return <Editor {...props}/>;
+  return <>
+    <div className="recovery-wait">
+      <button type="button" aria-pressed={review} data-test="execution-open" onClick={() => show(!review)}>
+        {review ? T.execution.back : T.execution.title}
+      </button>
+      {!review && <><b>{reports[0].name}</b>
+        <span className="muted">{whenText(props.hud.start, reports[0].plan.at)}</span></>}
+    </div>
+    {review ? <ExecutionReview reports={reports} start={props.hud.start}/> : <Editor {...props}/>}
+  </>;
+}
+
+function Editor({ hud, actions, v, stale, materials, whyText }: {
   hud: Hud; actions: Actions; v: GanttView; stale: boolean; materials: boolean; whyText: (why: Why) => string;
 }) {
   const t = T.recovery;

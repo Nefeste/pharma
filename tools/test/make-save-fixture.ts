@@ -90,6 +90,17 @@ import { pendingOf } from '../../src/engine/shifts';
 import { SCHEMA } from '../../src/engine/types';
 import { calOf } from '../../src/engine/workdays';
 
+// Схема 59 — утверждение на паузе, до исполнения переноса.
+if ((SCHEMA as number) === 59) {
+  const s = newPlant(db, { scenario: 'scn.c1' });
+  apply(db, s, { kind: 'seat', seats: ['director'] });
+  const plan = { at: s.t, shifts: [{ batch: 'B10', from: s.batches.B10.notBefore, notBefore: s.t }], fast: [] };
+  apply(db, s, { kind: 'recoverPlan', plan });
+  if (!s.planning.executions?.length) throw new Error('Нет утверждения');
+  writeFileSync(new URL(`./fixtures/save-v${SCHEMA}.json`, import.meta.url), `${toSave(s)}\n`);
+  process.exit(0);
+}
+
 // Схемы 55–58 — между остановками самоинспекции. С 56 в очереди есть назначенный визит инспекторов.
 if ([55, 56, 57, 58].includes(SCHEMA)) {
   const s = newPlant(db, { scenario: 'scn.c5' });

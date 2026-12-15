@@ -506,6 +506,12 @@
     .recovery-pick select { width: 100%; min-width: 0; }
     .recovery-pick button { align-self: flex-start; margin-top: auto; }
     .combined .recovery-pick button { margin-top: 0; }
+    .execution .recovery-wait { padding-block: var(--sp-3); }
+    .execution-effect { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-7); border-top: 1px solid var(--line); padding-top: var(--sp-4); }
+    .execution-effect b, .execution-effect small { flex-basis: 100%; }
+    .execution table.grid { font-size: var(--fs-small); }
+    .execution section { overflow-x: auto; }
+    .execution summary { color: var(--accent-hover); cursor: pointer; font-weight: 600; }
     .resource-picker summary { cursor: pointer; font-weight: 600; color: var(--accent-hover); }
     .resource-picker[open] > :not(summary) { display: block; margin-top: var(--sp-4); }
     .saved-plans input { font: inherit; background: var(--wash); color: inherit; border: 1px solid var(--line); padding: var(--sp-3); min-width: 0; }

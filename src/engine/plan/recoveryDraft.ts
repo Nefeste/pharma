@@ -2,6 +2,7 @@ import { type ContentDb, DEPTS } from '../../content/types';
 import { momentOf } from '../core/calendar';
 import { partType } from '../maint';
 import { pendingOf, rosterFrom, scheduleOn } from '../shifts';
+import { forecast } from './schedule';
 import { fastQuote } from '../supply';
 import type { PlantState, RecoveryMeasure, RecoveryPlan } from '../types';
 
@@ -71,4 +72,15 @@ export function validRecovery(db: ContentDb, s: PlantState, plan: RecoveryPlan) 
     const offer = fastOffer(db, s, po);
     return offer && offer.from === from && offer.eta === eta && offer.fee === fee;
   });
+}
+
+// Та же оценка в редакторе и в записи на момент утверждения.
+export function quickRecovery(db: ContentDb, s: PlantState, plan: RecoveryPlan) {
+  const { shifts, fast } = plan;
+  const pos = { ...s.pos };
+  for (const x of fast) pos[x.po] = { ...pos[x.po], eta: x.eta };
+  const policy = { ...s.policy };
+  const edits = plan.measures ?? [];
+  for (const m of edits) if (m.kind === 'overtime') policy[m.dept] = m.mode;
+  return forecast(db, { ...s, pos, policy }, shifts);
 }

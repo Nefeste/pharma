@@ -14,6 +14,7 @@ import type { Go, Pause } from '../app/pauses';
 import type { Cue, Layer as SoundLayer } from '../app/sound';
 import type { Dept, HeadId, Id, OvertimeMode, Plant, SeatId } from '../content/types';
 import { DAY, type Ymd } from '../engine/core/calendar';
+import { PLAN_DAYS } from '../engine/types';
 import type { Command, DeptMode, ForkOpt, Head, PolicyValue, RecoveryPlan, Via } from '../engine/types';
 import type { PlanImpact, RunSum } from '../engine/plan/run';
 import type { Change, RouteChange } from '../engine/plan/schedule';
@@ -285,7 +286,7 @@ export const NO_POLICY_RUN: PolicyRun = { running: false, sums: [] };
 export const POLICY_RUN = { days: 91, seeds: 5 };
 
 /** Прогон плана в прототипе: 14 суток × 5 зёрен (спецификация прототипа, часть 5; геймдизайн, §9.5). */
-export const PLAN_RUN = { days: 14, seeds: 5 };
+export const PLAN_RUN = { days: PLAN_DAYS, seeds: 5 };
 
 /** Окно расписания, суток: сегодня; вчера, сегодня и завтра; вчера, сегодня и неделя вперёд. */
 export type GanttDays = 1 | 3 | 9;

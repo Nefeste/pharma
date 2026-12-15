@@ -14,6 +14,7 @@ import { pointAlong } from '../engine/nav';
 import { planOf, straight } from '../engine/plant';
 import { isDisruption, type Disruption } from '../sim/disruption';
 import type { Command, DeptMode, Head, Notice } from '../engine/types';
+import type { Prediction } from '../engine/plan/execution';
 import type { RunSum } from '../engine/plan/run';
 import { dayText, durText, hText, type Lang, money, named, qtyText, setLang, T, whenText } from '../i18n';
 import { chronicleText } from '../ui/Chronicle';
@@ -133,6 +134,8 @@ export class Game {
   private planSeq = 0;
   /** чей прогон идёт в потоке прогона: расписания (часть 5) или политик (Б5г) */
   planFor: 'gantt' | 'policies' = 'gantt';
+  private predictions = new Map<string, Prediction>();
+  private predictionRevision = -1;
   /** «как сейчас» прогона политик (Б5г) на снимке: снимок тот же — итог тот же, его не считают заново */
   private policyBase?: { json: string; sum: RunSum; at: number };
   /** идущий прогон политик: снимок и считают ли с ним «как сейчас» */
@@ -309,6 +312,7 @@ export class Game {
     // один поток прогона на два окна: расписание (часть 5) и политики (Б5г) — чей прогон идёт, тому и итог
     g.planner.onVariant = m => {
       if (g.planFor === 'policies') return g.policyVariant(m.index, m.at, m.sum);
+      if (m.prediction && g.predictionRevision === g.client.revision) g.predictions.set(m.prediction.key, m.prediction);
       const p = store.get().plan;
       const sums = [...p.sums];
       sums[m.index] = m.sum;
@@ -413,6 +417,7 @@ export class Game {
     // новый завод (после «Начать» и загрузки): паллеты прежнего окно забывает — иначе паллета, которой у нового завода нет,
     // оставалась бы на полу, и её карточка — «Этого больше нет на заводе»
     if (s.fresh) {
+      this.predictions.clear();
       this.view.reset();
       this.backToRow = undefined;
       this.selected = undefined;
@@ -1313,7 +1318,10 @@ export class Game {
       const h = this.store.get();
       if (h.gantt.combo) {
         if (!combinedReady(h) || !hasDecisions(h.gantt.combo)) return;
-        this.client.command({ kind: 'recoverPlan', plan: h.gantt.combo });
+        const key = JSON.stringify(h.gantt.combo);
+        const name = h.gantt.savedPlans?.find(x => JSON.stringify(x.plan) === key)?.name;
+        const prediction = this.client.revision === this.predictionRevision ? this.predictions.get(key) : undefined;
+        this.client.command({ kind: 'recoverPlan', plan: h.gantt.combo, name, prediction });
         this.actions.resetDraft();
         return;
       }
@@ -1352,6 +1360,8 @@ export class Game {
           !plans.every(x => h.gantt.view?.eligible?.includes(JSON.stringify(x.plan))))) return;
       if (combo && (!combinedReady(h) || !compare && !hasDecisions(combo))) return;
       this.planFor = 'gantt';
+      this.predictions.clear();
+      this.predictionRevision = this.client.revision;
       const { draft, urgent, drop } = h.gantt;
       const routes = h.gantt.routes ?? [];
       // отмены черновика (Б6а) — команды варианта, первыми; маршрут (Б7г) — последним

@@ -3,7 +3,7 @@
 // готов. Без привязки к виду потока: Web Worker окна (planWorker.ts), `worker_threads` в тестах — у каждого своя тонкая
 // обёртка.
 import type { ContentDb } from '../content/types';
-import { pairedDelay, pairedImpact, type PlanImpact, runPlan, type SeedOut, summarize } from '../engine/plan/run';
+import { pairedDelay, pairedImpact, type PlanImpact, range, runPlan, type SeedOut, summarize } from '../engine/plan/run';
 import { foreign } from '../engine/seats';
 import { validRecovery } from '../engine/plan/recoveryDraft';
 import { fromSave } from '../engine/save';
@@ -37,8 +37,21 @@ export function planRun(db: ContentDb, msg: ToPlan, post: (m: FromPlan) => void)
           comparison = { ...impact, delays };
         }
       }
+      let prediction: Extract<FromPlan, { kind: 'variant' }>['prediction'];
+      if (comparison && variant[0]?.kind === 'recoverPlan') {
+        const { delays: _delays, ...effect } = comparison;
+        const margins = runs.flatMap(r => r.margin === undefined ? [] : [r.margin]);
+        const margin = margins.length === runs.length ? range(margins) : undefined;
+        prediction = {
+          key: JSON.stringify(variant[0].plan), days: sum.days, seeds: sum.seeds,
+          cash: sum.cash, ot: sum.ot, released: sum.released, orders: sum.orders, effect,
+          // Одно реальное зерно с медианным итогом. Независимые медианы позиций не складываются.
+          margin, sales: margin && runs.find(r => r.margin === margin[1])?.sales,
+          bulk: Object.fromEntries(sum.batches.flatMap(b => b.bulkIn === sum.seeds && b.bulk ? [[b.batch, b.bulk]] : [])),
+        };
+      }
       const batches = labels(s, sum.batches.map(b => b.batch));
-      post({ kind: 'variant', id: msg.id, index, at: s.t, sum, impact: comparison, batches, ms: Math.round(performance.now() - t) });
+      post({ kind: 'variant', id: msg.id, index, at: s.t, sum, impact: comparison, prediction, batches, ms: Math.round(performance.now() - t) });
     });
     post({ kind: 'done', id: msg.id, ms: Math.round(performance.now() - t0) });
   } catch (e) {

@@ -82,7 +82,7 @@ function Jobs({ e, when }: { e: Report; when: Format }) {
   return <section data-test="execution-jobs">
     <b>{t.jobs}</b>
     <table className="grid">
-      <thead><tr><th>{t.breakdown}</th><th>{t.prior}</th><th>{t.quick}</th><th>{t.twin}</th><th>{t.actual}</th><th>{t.error} · {t.quick}</th></tr></thead>
+      <thead><tr><th>{t.stageReview}</th><th>{t.prior}</th><th>{t.quick}</th><th>{t.twin}</th><th>{t.actual}</th><th>{t.error} · {t.quick}</th></tr></thead>
       <tbody>{rows.map(j => {
         const estimate = e.prediction?.bulk[j.batch];
         const diff = j.end !== undefined && j.planned !== undefined ? j.end - j.planned : undefined;
@@ -97,7 +97,7 @@ function Jobs({ e, when }: { e: Report; when: Format }) {
         </tr>;
       })}</tbody>
     </table>
-    <b>{t.breakdown} · {job(pick.batch)}</b>
+    <b>{t.stageReview} · {job(pick.batch)}</b>
     {pick.end !== undefined && pick.previous !== undefined &&
       <span>{t.vsPrior} · {delta(pick.end - pick.previous)}</span>}
     {pick.end !== undefined && e.prediction?.bulk[pick.batch] &&

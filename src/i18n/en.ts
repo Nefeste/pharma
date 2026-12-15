@@ -1800,7 +1800,7 @@ export const en: Strings = {
     salesNote: 'Compared with one run that produced the median margin. Includes volume and margin per pack.',
     sec: 's', missing: 'No record yet', late: 'Overdue', cancelled: 'Cancelled',
     jobs: 'End of processing', prior: 'Before change', quick: 'Schedule', twin: 'Simulation median',
-    breakdown: 'Stage breakdown', stage: 'Stage', gap: 'Before start', work: 'Processing', total: 'Total',
+    stageReview: 'Stage analysis', stage: 'Stage', gap: 'Before start', work: 'Processing', total: 'Total',
     explain: 'The schedule difference combines gaps before stages and processing time. Positive values indicate delays.',
     wait: 'Longest recorded task wait', stop: 'Stage downtime', evidence: 'These observations are already included in elapsed time and may overlap.',
     unknown: 'No confirmed cause in the records.', incomplete: 'Some stage records are still missing.',

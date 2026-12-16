@@ -10,6 +10,7 @@ import { dueOf } from '../engine/devclass';
 import { inForce } from '../engine/docs';
 import { MORNING } from '../engine/engine';
 import { HEAD_SEAT } from '../engine/journal';
+import { decisionTrail } from './trail';
 import { labOrder } from './lab';
 import { memoAt } from '../engine/memos';
 import { cleanBatch, closedAt, closedShifts, kpiCtx, type KpiPeriod, kpiPick, oeeOf, rejectedAt, sincePeriod } from '../engine/kpi';
@@ -219,6 +220,7 @@ export interface HeldRow {
 }
 
 export interface MorningView {
+  trail?: ReturnType<typeof decisionTrail>;
   view: 'morning';
   day: number;
   /** вчера завода ещё не было: первая планёрка игры */
@@ -538,6 +540,7 @@ export function morningView(db: ContentDb, s: PlantState, q: MorningQuery): Morn
   return {
     view: 'morning',
     day: q.day,
+    trail: decisionTrail(db, s),
     ...(q.day - 1 < day0 ? { first: true as const } : {}),
     shifts: tasks.map(t => ({ line: t.line, shift: t.shift, plan: t.plan, ...(t.fact !== undefined ? { fact: t.fact } : {}) })),
     ...(r !== undefined ? { rhythm: r } : {}),

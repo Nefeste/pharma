@@ -156,6 +156,7 @@ export interface Hud {
     tab?: 'jobs' | 'launch' | 'forecast' | 'mrp' | 'recovery';
     combo?: RecoveryPlan;
     savedPlans?: SavedRecovery[];
+    reviewExecution?: boolean;
     recoverBatch?: string;
     source?: { signal: Signal; row: { text: string; go?: Go }; existing: boolean };
     /** вид вкладки «Материалы» (Б6д): потребность в материалах — свой вид, дорогой, не чаще раза в секунду */
@@ -574,6 +575,7 @@ export interface Actions {
   urgent(recipe: Id, sku: Id, order?: string, at?: number): void;
   /** задания на серию (Б6а): вкладка окна расписания, отбор списка, «Отменить» в черновике, отмена из карточки */
   ganttTab(tab?: Hud['gantt']['tab']): void;
+  reviewExecution(): void;
   recoverNotice(id: number): void;
   recoverBatch(batch: string): void;
   recoverDraft(): void;

@@ -119,7 +119,7 @@ function Incident({ hud, v, actions, materials, stale }: {
 }
 
 export function Recovery(props: Parameters<typeof Editor>[0]) {
-  const [review, show] = useState(false);
+  const [review, show] = useState(!!props.hud.gantt.reviewExecution);
   const reports = props.v.executions;
   if (!reports?.length || props.hud.gantt.combo) return <Editor {...props}/>;
   return <>

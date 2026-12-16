@@ -27,6 +27,7 @@ import { BossMeeting } from './Bosses';
 import { capaName, headText } from './capa';
 import { overFact } from './fcchart';
 import { signed } from './Forecast';
+import { DecisionTrail } from './DecisionTrail';
 import { DailyMeet } from './Daily';
 import { headName, kpiName, kpiText, kpiValue, monthText } from './Kpi';
 import { db } from './db';
@@ -576,6 +577,7 @@ export function Morning({ v, day, start, plant, pause, actions, hud, scenario }:
   };
   const w = T.morning;
   const links = [['summary', w.overview], ['yesterday', w.yesterdayLink], ['events', w.events], ['daily', w.planLink], ['now', w.queues]];
+  if (v?.trail) links.splice(1, 0, ['trail', T.trail.jump]);
   const totals = v && [
     { key: 'asks', name: w.decisions, count: v.asks.length },
     { key: 'materials-late', name: w.lateItems, count: v.materials?.late.length ?? 0 },
@@ -628,6 +630,7 @@ export function Morning({ v, day, start, plant, pause, actions, hud, scenario }:
               </button>
             ))}
           </div>
+          <DecisionTrail v={v} hud={hud} actions={actions}/>
           {!v.first && (
             <div className="mblock main" data-test="morning-main">
               <div className="mhead">{T.morning.mainTitle}</div>

@@ -17,10 +17,12 @@ import { classOf } from '../engine/places';
 import { planOf } from '../engine/plant';
 import { scheduleOn } from '../engine/shifts';
 import type { AssetFamily, PlantState, Task, TaskKind } from '../engine/types';
+import { shiftView } from './shift';
 import { assetInfo } from './places';
 import type { Thing } from './views';
 
 export interface NowQuery {
+  shift?: boolean;
   view: 'now';
 }
 
@@ -98,6 +100,7 @@ export interface NowRow {
 }
 
 export interface NowView {
+  shift?: ReturnType<typeof shiftView>;
   view: 'now';
   rows: NowRow[];
 }
@@ -164,7 +167,7 @@ export function kitItem(s: PlantState, t: Task): { material: Id; lot: [number, n
   return lot ? { material: lot.material, lot: codeOf(lot.code) } : undefined;
 }
 
-export function nowView(db: ContentDb, s: PlantState): NowView {
+export function nowView(db: ContentDb, s: PlantState, q?: NowQuery): NowView {
   const plan = planOf(db, s.plan);
   const roomIx = (id: string) => plan.plant.rooms.findIndex(r => r.id === id);
   const roomType = (id: string) => plan.plant.rooms.find(r => r.id === id)?.type;
@@ -417,5 +420,5 @@ export function nowView(db: ContentDb, s: PlantState): NowView {
     if (sh && db.shifts[sh].cycle) r.crew = sh;
   }
   rows.sort((a, b) => NOW_DEPTS.indexOf(a.dept) - NOW_DEPTS.indexOf(b.dept) || a.from - b.from || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  return { view: 'now', rows };
+  return { view: 'now', rows, ...(q?.shift ? { shift: shiftView(db, s) } : {}) };
 }

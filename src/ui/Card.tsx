@@ -785,6 +785,10 @@ export function Card({ v, start, plant, actions, hud, beside, over, watch }: { v
           </dl>
           <Why list={c.why} start={start} />
           {c.kind === 'equipment' && c.inside ? <InsideBlock x={c.inside} /> : null}
+          {c.kind === 'machine' && !hud.now.open && <button type="button" data-test="machine-shift"
+            onClick={() => { actions.select(undefined); actions.showShift(c.line); }}>
+            {T.shiftDesk.tab} · {T.morning.line(c.line + 1)}
+          </button>}
           {c.kind === 'machine' && c.materials ? <LineMaterials list={c.materials} /> : null}
           {c.kind === 'machine' && c.speed ? <SpeedBlock v={c.speed} hud={hud} actions={actions} /> : null}
           {c.asset && <>

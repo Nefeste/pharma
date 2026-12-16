@@ -235,6 +235,21 @@ function holderOf(s: PlantState, roomId: string, from: number): string | undefin
   return best;
 }
 
+// Обзор смены использует доски и потери слоя, без сводки по всем помещениям.
+export function floorLines(db: ContentDb, s: PlantState, list = lossesOf(s, winDays(s, 'today'))): FloorLine[] {
+  return planOf(db, s.plan).plant.lines.map((l, n) => {
+    const ld = sumLineDays(list.map(d => d.lines[l.id]));
+    const machines = l.machines.map((_, k) => {
+      const t = ld?.times[k] ?? NO_TIMES;
+      return { run: t.run, slow: t.slow, micro: t.micro, fail: t.fail, wait: t.wait, setup: t.setup };
+    });
+    const board = boardOf(s, l.id);
+    const sum = lineSum(n, ld);
+    const holds = holdsOf(sum);
+    return { n, machines, sum, ...(holds ? { holds } : {}), ...(board ? { board } : {}) };
+  });
+}
+
 /** Вид «Пол» за окно: помещения учёта, машины линий, ключевая машина и OEE, доски «План — факт». */
 export function floorView(db: ContentDb, s: PlantState, q: FloorQuery): FloorView {
   const plan = planOf(db, s.plan);
@@ -257,17 +272,7 @@ export function floorView(db: ContentDb, s: PlantState, q: FloorQuery): FloorVie
     return { i: index.get(id)!, times, ...(b ? { bn: Number(b.id.slice(1)), code: batchNo(b.code) } : {}) };
   });
   const span = rooms.reduce((n, r) => Math.max(n, ROOM_PHASES.reduce((m, k) => m + r.times[k], 0)), 0);
-  const lines: FloorLine[] = plan.plant.lines.map((l, n) => {
-    const ld = sumLineDays(list.map(d => d.lines[l.id]));
-    const machines = l.machines.map((_, k) => {
-      const t = ld?.times[k] ?? NO_TIMES;
-      return { run: t.run, slow: t.slow, micro: t.micro, fail: t.fail, wait: t.wait, setup: t.setup };
-    });
-    const board = boardOf(s, l.id);
-    const sum = lineSum(n, ld);
-    const holds = holdsOf(sum);
-    return { n, machines, sum, ...(holds ? { holds } : {}), ...(board ? { board } : {}) };
-  });
+  const lines = floorLines(db, s, list);
   return { view: 'floor', win: q.win, span, rooms, lines, waits: waitsOf(s, list, days.at(-1) === today, index), losses: lossesAt(db, s, list, days.at(-1) === today) };
 }
 

@@ -819,7 +819,7 @@ export function viewOf(db: ContentDb, s: PlantState, q: ViewQuery): ViewData {
     case 'dossier':
       return dossierView(db, s, q);
     case 'now':
-      return nowView(db, s);
+      return nowView(db, s, q);
     case 'journal':
       return journalView(db, s, q);
     case 'floor':

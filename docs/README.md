@@ -39,7 +39,7 @@
    [`specs/2026-10-master-data.md`](specs/2026-10-master-data.md) — НСИ завода и номер серии (набросок);
    [`specs/2026-10-vertical-slice.md`](specs/2026-10-vertical-slice.md) — этап Б, вертикальный срез: части и подчасти;
    [`specs/2026-10-own-plant.md`](specs/2026-10-own-plant.md) — «свой завод» из выгрузок ERP (набросок);
-   [`specs/2026-12-shift-and-stage.md`](specs/2026-12-shift-and-stage.md) — обзор смены, рабочее место стадии и последствия решений (предложение);
+   [`specs/2026-12-shift-and-stage.md`](specs/2026-12-shift-and-stage.md) — обзор смены, рабочее место стадии и последствия решений (первая часть в игре);
    [`specs/2026-12-plan-comparison.md`](specs/2026-12-plan-comparison.md) — проба между Д3 и Д4, план под продажи и перепланирование;
    [`specs/2026-11-big-plant.md`](specs/2026-11-big-plant.md) — большой завод: цехи ТЛФ, ЖЛФ и АФС, общие машины и
    кампании (набросок);
@@ -70,6 +70,7 @@
     [составной план восстановления](reports/2026-12-combined-recovery.md),
     [сравнение планов директора](reports/2026-12-recovery-options.md) и
     [разбор исполнения](reports/2026-12-plan-execution.md).
+    [Смена упаковки и переход к стадии](reports/2026-12-shift-overview.md).
     [Решения на планёрке первой недели](reports/2026-12-decision-trail.md).
 
 Как ведётся работа и собирается игра — [`05-process.md`](05-process.md); что проверяется — [`06-testing.md`](06-testing.md).

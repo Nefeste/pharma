@@ -59,7 +59,7 @@
 // «Вывоз отходов». Ошибок в консоли и запросов наружу нет. Снимки — tools/app/out/e2e*.png. Первая неделя
 // (docs/specs/2026-10-vertical-slice.md): путь новичка от «Кем вы будете» до «За эту игру» на планёрке 8 сентября в
 // чистом окне — tools/app/e2e-week.mjs.
-//   node tools/app/e2e.mjs [--q low|medium|high] [--headed] [--port 8094] [--only main|week|memo|capa|jobs|launch|forecast|sop|mrp|edits|build|equip|sources|portfolio|c1|c1-week|recovery|incidents|combined|options|execution|trail|hud] [--long 1]
+//   node tools/app/e2e.mjs [--q low|medium|high] [--headed] [--port 8094] [--only main|week|memo|capa|jobs|launch|forecast|sop|mrp|edits|build|equip|sources|portfolio|c1|c1-week|recovery|incidents|combined|options|execution|overview|trail|hud] [--long 1]
 import { chromium } from 'playwright-core';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -77,6 +77,7 @@ import { c3Part } from './e2e-c3.mjs';
 import { c4Part } from './e2e-c4.mjs';
 import { shiftPart } from './e2e-shift.mjs';
 import { executionPart } from './e2e-execution.mjs';
+import { overviewPart } from './e2e-overview.mjs';
 import { optionsPart } from './e2e-options.mjs';
 import { combinedPart } from './e2e-combined.mjs';
 import { incidentsPart } from './e2e-incidents.mjs';
@@ -344,6 +345,7 @@ try {
   if (only === '' || only === 'shift') await shiftPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === 'trail') await trailPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === 'execution') await executionPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
+  if (only === 'overview') await overviewPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === 'options') await optionsPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === 'combined') await combinedPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });
   if (only === 'incidents') await incidentsPart({ browser, port, out, ok, fail, errors, requests, q: arg('q', 'low&fastff=1') });

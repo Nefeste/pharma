@@ -1462,6 +1462,14 @@ export class Game {
       if (!g.open) this.actions.toggleGantt();
       else this.sendViews();
     },
+    reviewExecution: () => {
+      const g = this.store.get().gantt;
+      if (g.combo) return;
+      this.actions.closeMorning(false);
+      if (!g.open) this.actions.toggleGantt();
+      this.store.set({ gantt: { ...this.store.get().gantt, tab: 'recovery', reviewExecution: true } });
+      this.sendViews();
+    },
     recoverNotice: id => {
       const row = this.notices.find(n => n.id === id);
       if (!row?.signal) return;
@@ -1559,7 +1567,7 @@ export class Game {
     ganttTab: tab => {
       const g = this.store.get().gantt;
       if (g.combo) return;
-      this.store.set({ gantt: { ...g, tab } });
+      this.store.set({ gantt: { ...g, tab, reviewExecution: undefined } });
       // план запуска (Б6б) считают, только пока открыта его вкладка
       this.sendViews();
     },

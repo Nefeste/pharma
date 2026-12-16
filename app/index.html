@@ -279,6 +279,17 @@
     .meeting-jumps button:not(.to-work):not(:hover) { background: transparent; border-color: transparent; }
     .to-work, .back-meeting, .work-actions button { display: inline-flex; gap: var(--sp-3); align-items: center; }
     .to-work { margin-left: auto; color: var(--accent-hover); border-color: var(--accent); }
+    .decision-trail { margin: var(--sp-5) 0; padding: var(--sp-5) var(--sp-6); background: var(--wash); border-radius: var(--r-m); font-size: var(--fs-small); }
+    .decision-trail :is(.trail-head,.trail-item,.trail-actions) { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); }
+    .decision-trail .trail-head { justify-content: space-between; color: var(--accent-hover); }
+    .decision-trail :is(details,.trail-item) { border-top: 1px solid var(--line); margin-top: var(--sp-4); padding-top: var(--sp-4); }
+    .decision-trail summary { cursor: pointer; }
+    .decision-trail details[open] summary { margin-bottom: var(--sp-3); }
+    .decision-trail ol { margin: var(--sp-3) 0; padding: 0; }
+    .decision-trail li { display: grid; grid-template-columns: 8em 1fr 1.5fr; gap: var(--sp-4); border-left: 2px solid var(--muted); padding: var(--sp-2) var(--sp-4); }
+    .decision-trail .ordered { border-color: var(--accent); background: var(--accent-wash-1); }
+    .decision-trail time { font-variant-numeric: tabular-nums; }
+    .decision-trail small { display: block; margin-top: var(--sp-4); }
     .meeting-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); }
     .meeting-totals button { display: flex; align-items: center; gap: var(--sp-5); padding: var(--sp-5) var(--sp-6); font-size: var(--fs-small); text-align: left; background: var(--accent-wash-1); border-color: var(--accent); }
     .meeting-totals button b { font-size: var(--fs-figure); min-width: 1ch; color: var(--accent-hover); }

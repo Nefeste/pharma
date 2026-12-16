@@ -278,3 +278,55 @@ export async function c1WeekPart({ browser, port, out, ok, fail, errors, request
     await ctx.close();
   }
 }
+
+// Сохранение за минуту до второго утра. Работу на паузе проверяем на одном состоянии.
+export async function trailPart({ browser, port, out, ok, fail, errors, requests, q }) {
+  const save = readFileSync(process.env.C1_SAVE, 'utf8');
+  const { ctx, page } = await openGame({ browser, port, errors, requests, q, scn: 'scn.c1' });
+  const ui = name => page.locator('[data-test="' + name + '"]');
+  const press = name => ui(name).press('Enter');
+  const shot = name => page.screenshot({ path: join(out, 'trail-' + name + '.png'), animations: 'disabled' });
+  const reopen = async () => {
+    await page.evaluate(() => window.__game.actions.openMorning());
+    await ui('morning-trail').waitFor();
+  };
+  try {
+    await steps(page, {}).seats(['director']);
+    await ui('letter').waitFor();
+    await page.click('.letters .close');
+    const error = await page.evaluate(json => window.__game.client.load(json), save);
+    if (error) throw new Error(error);
+    await press('until-morning');
+    await ui('morning-trail').waitFor();
+    const stamp = await page.evaluate(() => window.__game.client.save());
+    const text = await ui('morning-trail').innerText();
+    for (const word of ['PA0090927', 'Уполномоченное лицо', 'PA0100927', '0 / 12', '№ 10'])
+      if (!text.includes(word)) throw new Error(text);
+    await shot('ru');
+    await press('trail-review');
+    await ui('execution-summary').waitFor();
+    if (!(await ui('execution').innerText()).includes('№ 10')) throw new Error('Открыт другой план');
+    await page.evaluate(() => window.__game.actions.toggleGantt());
+    await reopen();
+    await press('trail-dossier');
+    await ui('dossier').waitFor();
+    if (await ui('dossier').getAttribute('data-batch') !== '3') throw new Error('Другая серия');
+    await page.evaluate(() => window.__game.actions.closeDossier());
+    await reopen();
+    await page.evaluate(() => window.__game.actions.setLang('en'));
+    await ui('morning-trail').getByText('Qualified Person', { exact: true }).waitFor();
+    if (await ui('morning').evaluate(e => e.scrollWidth > e.clientWidth + 1)) throw new Error('Переполнение');
+    await shot('en');
+    await press('trail-revisit');
+    await ui('release-release').waitFor();
+    if (!await ui('release-release').isEnabled()) throw new Error('Решение недоступно');
+    if (await page.evaluate(() => window.__game.client.save()) !== stamp) throw new Error('Завод изменился на паузе');
+    ok('Планёрка, проба, удержание, исполнение плана, досье и возврат к решению с клавиатуры, RU и EN');
+  } catch (error) {
+    console.error(error);
+    await shot('error');
+    fail(String(error));
+  } finally {
+    await ctx.close();
+  }
+}

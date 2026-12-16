@@ -126,16 +126,21 @@ export function firstWeek(simulate = false) {
 }
 
 if (import.meta.main) {
-  const i = process.argv.indexOf('--held');
+  const withPlan = process.argv.includes('--trail');
+  const i = process.argv.indexOf(withPlan ? '--trail' : '--held');
   if (i < 0) console.log(JSON.stringify(firstWeek(true), null, 2));
   else {
     const path = process.argv[i + 1];
-    if (!path) throw new Error('--held <file>');
+    if (!path) throw new Error(process.argv[i] + ' <file>');
     const { day, toLetter } = startWeek();
-    const { json, batch } = toLetter(false);
+    const { json, batch } = toLetter(withPlan);
     const p = fromSave(db, json);
     issue(p, { kind: 'release', batch, decision: 'hold' });
-    issue(p, { kind: 'advance', seconds: day + 7 * DAY + MORNING - 60 - p.t });
+    if (withPlan) {
+      const shifts = [{ batch: 'B10', from: p.batches.B10.notBefore, notBefore: p.t }];
+      issue(p, { kind: 'recoverPlan', name: '№ 10', plan: { at: p.t, shifts, fast: [] } });
+    }
+    issue(p, { kind: 'advance', seconds: day + (withPlan ? 1 : 7) * DAY + MORNING - 60 - p.t });
     await Bun.write(path, toSave(p));
   }
 }

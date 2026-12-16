@@ -701,6 +701,16 @@ export const en: Strings = {
     maint: { failure: 'Part failure', repair: 'Repair after failure', replace: 'Planned replacement' },
     wear: (pct: string) => `wear ${pct}`,
   },
+  trail: {
+    title: 'What happened after the decision', jump: 'Decisions', goal: 'Batch release goal',
+    player: 'You', qp: 'Qualified Person', letter: 'Batch from the letter',
+    pending: 'Awaiting the Qualified Person’s decision', held: 'Batch on hold', duration: 'Time on hold',
+    result: { release: 'batch released', hold: 'release put on hold', reject: 'batch rejected' },
+    dossier: 'Open dossier', revisit: 'Review decision',
+    priority: 'Sample priority', rank: 'Queue position', checked: 'Tests reviewed',
+    queue: 'View sample', draft: 'Finish editing the draft to open the report.',
+    window: 'Today and the previous seven days, plus pending decisions',
+  },
   morning: {
     overview: 'Overview',
     yesterdayLink: 'Yesterday',

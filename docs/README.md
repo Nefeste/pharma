@@ -69,6 +69,7 @@
     [составной план восстановления](reports/2026-12-combined-recovery.md),
     [сравнение планов директора](reports/2026-12-recovery-options.md) и
     [разбор исполнения](reports/2026-12-plan-execution.md).
+    [Решения на планёрке первой недели](reports/2026-12-decision-trail.md).
 
 Как ведётся работа и собирается игра — [`05-process.md`](05-process.md); что проверяется — [`06-testing.md`](06-testing.md).
 

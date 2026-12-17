@@ -681,6 +681,36 @@
     .stop-numbers > div { display: grid; gap: var(--sp-1); flex: 1 1 auto; background: var(--accent-wash-1); padding: var(--sp-4); }
     .line-stop small { color: var(--muted); }
     .stop-orders { display: grid; gap: var(--sp-2); }
+    .week-grid { grid-template-columns: repeat(auto-fit, minmax(min(495px, 100%), 1fr)); align-items: start; padding-top: var(--sp-3); }
+    .week-grid > div { display: grid; gap: var(--sp-4); min-width: 0; }
+    .week-grid section { display: grid; gap: var(--sp-3); overflow-x: auto; }
+    .week-grid .week-live { display: flex; border-left: 3px solid var(--accent); }
+    .week-grid strong, .week-selected { color: var(--accent-hover); font-weight: bold; }
+    .week-grid .shift-cap { row-gap: var(--sp-1); }
+    .week-grid select { max-width: 100%; }
+    .week-bars { grid-auto-columns: minmax(61px, 1fr); }
+    .week-bars button, .week-bars > div { display: flex; flex-direction: column; align-items: stretch; padding: var(--sp-2); gap: var(--sp-1); }
+    .week-bars > div { justify-content: space-between; color: var(--muted); }
+    .week-bars button[aria-pressed=true], .week-plot button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-wash-1); }
+    .week-bars .shift-column { height: 64px; }
+    .week-grid table { width: 100%; border-collapse: collapse; text-align: right; }
+    .week-grid th, .week-grid td { border-bottom: 1px solid var(--line); padding: var(--sp-2); white-space: nowrap; }
+    .week-grid tbody th { text-align: left; font-weight: normal; white-space: normal; }
+    .week-grid tr > :nth-child(2) { background: var(--accent-wash-1); font-weight: bold; }
+    .week-grid small { font-size: var(--fs-small); }
+    .week-oee, .week-plot { display: grid; grid-template-columns: repeat(7, 1fr); position: relative; min-width: 420px; }
+    .week-plot svg { position: absolute; top: var(--sp-2); left: 0; height: 55px; width: 100%; pointer-events: none; stroke: var(--accent); fill: var(--accent-hover); stroke-width: 4; }
+    .week-plot button { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-1); background: transparent; }
+    .week-plot button::before { content: ""; height: 55px; }
+    .week-plot button:disabled { opacity: 1; color: var(--muted); }
+    .week-plot span { color: var(--muted); }
+    .week-oee > div { display: grid; gap: var(--sp-1); text-align: center; }
+    .week-sample { display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; }
+    .week-role { display: grid; grid-template-columns: 2fr repeat(5, 1fr); text-align: center; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; }
+    .week-role b { text-align: left; }
+    .week-role b::before { content: "▸ "; }
+    details[open] .week-role b::before { content: "▾ "; }
+    .week-grid details[open] .week-role { background: var(--accent-wash-1); }
     .shift-desk .shift-loss { border-left: 3px solid var(--warn); }
     .shift-desk .shift-machine { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; width: 100%; padding: var(--sp-3) 0; text-align: left; white-space: normal; }
     .shift-desk .shift-machine:hover { background: var(--accent-wash-1); }

@@ -4,6 +4,7 @@
 // противовес; наведение — формула, направление и источник; «Почему?» — записи числа со ссылкой на карточку; с Б5г —
 // пунктир дня смены политики руководителя на столбиках и смены месяца окна у руководителя. Вид собирает
 // поток расчёта (src/sim/kpi.ts) без слов и без истины; слова — отсюда.
+import { ShiftWeek } from './ShiftWeek';
 import { press } from './press';
 import type { Ymd } from '../engine/core/calendar';
 import type { KpiHead, KpiUnit } from '../engine/kpi';
@@ -283,6 +284,7 @@ function WhyList({ why, start, actions }: { why: NonNullable<KpiView['why']>; st
 }
 
 export function Kpi({ hud, actions }: { hud: Hud; actions: Actions }) {
+  if (hud.kpi.week !== undefined) return <ShiftWeek hud={hud} actions={actions} />;
   const v = hud.kpi.view;
   const tab = hud.kpi.tab;
   const tabs = v?.tabs ?? [];
@@ -292,6 +294,7 @@ export function Kpi({ hud, actions }: { hud: Hud; actions: Actions }) {
         <b id="kpi-title">{T.kpi.title}</b>
         <span className="muted">{T.kpi.question}</span>
         <span className="filters">
+          <button type="button" data-test="kpi-week" onClick={() => actions.openKpi(hud.kpi.month, 0)}>{T.shiftWeek.compare}</button>
           {tabs.map(k => (
             <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => actions.setKpiTab(k)} data-test="kpi-tab" data-tab={k}>
               {T.seats.names[k] ?? k}

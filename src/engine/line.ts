@@ -13,7 +13,7 @@ import { lineUnfit } from './assets';
 import { batchNo } from './batchno';
 import { addEnergy } from './cash';
 import { schedule } from './core/agenda';
-import { civilFromDays, daysFromCivil, MIN, momentOf } from './core/calendar';
+import { civilFromDays, DAY, daysFromCivil, MIN, momentOf } from './core/calendar';
 import { P_ONE } from './core/rng';
 import { changedOver, defect, lineDay, lossAt, NO_TIMES } from './lean';
 import { coversOn } from './leave';
@@ -158,7 +158,7 @@ function roomReady(db: ContentDb, s: PlantState, line: Line, b: Batch): boolean 
 }
 
 /** Роли смены у линии: у каждой — сколько людей и какие машины. */
-function crews(db: ContentDb, line: Line): { role: Id; n: number; machines: number[] }[] {
+export function crews(db: ContentDb, line: Line): { role: Id; n: number; machines: number[] }[] {
   const out: { role: Id; n: number; machines: number[] }[] = [];
   line.machines.forEach((mc, i) => {
     const c = db.machines[mc.type].crew;
@@ -253,6 +253,17 @@ function advance(db: ContentDb, s: PlantState, line: Line, to: number) {
     });
     line.t = to;
     return;
+  }
+  // На границе отрезка люди уже могли уйти или прийти. Берём состав, с которым рассчитаны скорости.
+  if (line.staffed !== undefined) {
+    for (let i = s.shiftTasks.length - 1; i >= 0 && to - s.shiftTasks[i].from < 2 * DAY; i--) {
+      const t = s.shiftTasks[i];
+      if (t.to !== undefined || t.line !== line.id || !t.crew) continue;
+      const span = Math.min(to, t.ends ?? to) - Math.max(line.t, t.from);
+      if (span <= 0) continue;
+      t.crew.here += line.staffed * span;
+      t.crew.need += m.reduce((n, mc) => n + db.machines[mc.type].crew.n, 0) * span;
+    }
   }
   // энергия: машины на номинале и медленнее
   addEnergy(s, m.reduce((w, mc) => w + (mc.state === 'run' || mc.state === 'slow' ? db.machines[mc.type].kw : 0), 0), dt);
@@ -365,6 +376,7 @@ function solve(db: ContentDb, s: PlantState, line: Line) {
   const job = b?.pack;
   const m = line.machines;
   if (!job || job.state !== 'running') {
+    delete line.staffed;
     for (const mc of m) {
       mc.rate = 0;
       mc.state = !job ? 'idle' : shiftOn(db, s, db.machines[mc.type].crew.role) ? 'setup' : 'off';
@@ -374,9 +386,12 @@ function solve(db: ContentDb, s: PlantState, line: Line) {
   const g = geo(db, s, line, job);
   const plan = planOf(db, s.plan);
   const n = m.length;
+  let staffed = 0;
   m.forEach((mc, i) => {
-    const role = db.machines[mc.type].crew.role;
-    if (!crewHere(s, line, role)) {
+    const { role, n: count } = db.machines[mc.type].crew;
+    const here = crewHere(s, line, role);
+    if (here) staffed += count;
+    if (!here) {
       mc.state = !shiftOn(db, s, role) ? 'off' : mc.broken ? 'fail' : 'wait';
       mc.rate = 0;
     } else if (mc.broken) {
@@ -390,6 +405,7 @@ function solve(db: ContentDb, s: PlantState, line: Line) {
       mc.rate = g.speed[i];
     }
   });
+  line.staffed = staffed;
   if (m[0].pos >= job.tablets * SIXTY) m[0].rate = 0;
   for (let i = 1; i < n; i++) if (m[i - 1].pos - m[i].pos <= 0) m[i].rate = Math.min(m[i].rate, m[i - 1].rate);
   if (m[n - 1].pos >= posForGood(g, (line.cases + placeable(plan, s, line, g)) * g.perCase)) m[n - 1].rate = 0;

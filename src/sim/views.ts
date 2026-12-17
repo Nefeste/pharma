@@ -24,6 +24,7 @@ import { lotCode } from '../i18n/lot';
 import type { AssetRec, KitLine, Lot, LotStatus, MachineState, Person, PlantState, Quit, Room, Tag, Task, TaskKind, Unit, WaitCause } from '../engine/types';
 import { type AndonQuery, type AndonView, andonView } from './andon';
 import { type BuildQuery, type BuildView, buildView } from './build';
+import { type ShiftWeekQuery, type ShiftWeekView, shiftWeekView } from './shiftWeek';
 import { type KpiQuery, type KpiView, kpiView } from './kpi';
 import { type DevCard, devCard, type Knobs, knobsAt, type Regimes, regimesAt, type ReleaseView, releaseOf } from './devs';
 import { type DossierQuery, type DossierView, dossierView, type Inside, insideOf, type LineMaterial, lineMaterials } from './dossier';
@@ -88,7 +89,7 @@ export interface CardQuery {
   thing: Thing;
 }
 
-export type ViewQuery = { id: string } & (StockQuery | CardQuery | MorningQuery | CashQuery | TopQuery | LabQuery | ChartQuery | GanttQuery | GhostQuery | InvQuery | RefQuery | NowQuery | DossierQuery | JournalQuery | FloorQuery | AndonQuery | KpiQuery | PoQuery | PoliciesQuery | SopQuery | MrpQuery | BuildQuery | PortfolioQuery | GoalsQuery | LettersQuery | ChronicleQuery | FindQuery);
+export type ViewQuery = { id: string } & (StockQuery | CardQuery | MorningQuery | CashQuery | TopQuery | LabQuery | ChartQuery | GanttQuery | GhostQuery | InvQuery | RefQuery | NowQuery | DossierQuery | JournalQuery | FloorQuery | AndonQuery | ShiftWeekQuery | KpiQuery | PoQuery | PoliciesQuery | SopQuery | MrpQuery | BuildQuery | PortfolioQuery | GoalsQuery | LettersQuery | ChronicleQuery | FindQuery);
 
 /** Место паллеты: место плана (номер по порядку), помещение (номер по порядку), фура. */
 export type PlaceRef = { k: 'slot'; i: number } | { k: 'room'; i: number } | { k: 'truck'; n: number; customer: boolean; waste?: true };
@@ -330,7 +331,7 @@ export interface CardView {
   card: CardData;
 }
 
-export type ViewData = StockView | CardView | MorningView | CashView | TopView | LabView | ChartView | GanttView | GhostView | InvView | RefView | NowView | DossierView | JournalView | FloorView | AndonView | KpiView | PoView | PoliciesView | SopView | MrpView | BuildView | PortfolioView | GoalsView | LettersView | ChronicleView | FindView;
+export type ViewData = StockView | CardView | MorningView | CashView | TopView | LabView | ChartView | GanttView | GhostView | InvView | RefView | NowView | DossierView | JournalView | FloorView | AndonView | ShiftWeekView | KpiView | PoView | PoliciesView | SopView | MrpView | BuildView | PortfolioView | GoalsView | LettersView | ChronicleView | FindView;
 
 const num = (id: string) => Number(id.slice(1));
 const codeOf = (c: { y: number; m: number; n: number }): [number, number, number] => [c.y, c.m, c.n];
@@ -826,6 +827,8 @@ export function viewOf(db: ContentDb, s: PlantState, q: ViewQuery): ViewData {
       return floorView(db, s, q);
     case 'andon':
       return andonView(db, s);
+    case 'shiftWeek':
+      return shiftWeekView(db, s, q);
     case 'kpi':
       return kpiView(db, s, q);
     case 'po':

@@ -35,6 +35,7 @@ import type { InvView } from '../sim/inv';
 import type { JournalView } from '../sim/journal';
 import type { PoView } from '../sim/po';
 import type { PoliciesView } from '../sim/policies';
+import type { ShiftWeekView } from '../sim/shiftWeek';
 import type { KpiView } from '../sim/kpi';
 import type { ChartView, LabView, RushResult } from '../sim/lab';
 import type { BatchLabel, GanttView, GhostView } from '../sim/plan';
@@ -179,7 +180,7 @@ export interface Hud {
   /** справочник завода (этап Б, Б1а): открыт ли, вкладка, вид */
   ref: { open: boolean; tab: RefTab; view?: RefView };
   /** окно «Показатели» (Б5ж): открыто ли, вкладка — место, у какого показателя открыт «Почему?», вид */
-  kpi: { open: boolean; tab: SeatId; why?: string; month?: number; view?: KpiView };
+  kpi: { open: boolean; tab: SeatId; why?: string; month?: number; week?: number; report?: ShiftWeekView; view?: KpiView };
   /**
    * окно «Политики» (Б5г): открыто ли, вкладка — руководитель, вид; черновик — новые значения по ключу политики и вещи;
    * прогон черновика на 13 неделях
@@ -553,7 +554,7 @@ export interface Actions {
   setKpiTab(tab: SeatId): void;
   kpiWhy(id: string): void;
   setKpiMonth(month?: number): void;
-  openKpi(month?: number): void;
+  openKpi(month?: number, week?: number): void;
   investigate(inv: string, step: string): void;
   conclude(inv: string, cause: string, fate: 'reject' | 'release'): void;
   /**

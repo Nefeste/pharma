@@ -369,6 +369,8 @@ function lean(s: PlantState, bad: string[]) {
   for (let i = 1; i < s.losses.length; i++) if (s.losses[i].day <= s.losses[i - 1].day) bad.push(`потери: сутки ${s.losses[i].day} не по порядку`);
   const open = new Set<string>();
   for (const st of s.shiftTasks) {
+    if (st.crew && (st.crew.here < 0 || st.crew.here > st.crew.need || !Number.isSafeInteger(st.crew.here) || !Number.isSafeInteger(st.crew.need)))
+      bad.push(`сменное задание ${st.line}, ${st.from}: состав ${st.crew.here}/${st.crew.need}`);
     if (st.plan < 0 || (st.fact !== undefined && st.fact < 0)) bad.push(`сменное задание ${st.line}, ${st.shift}, ${st.from}: задание ${st.plan}, выпуск ${st.fact}`);
     if (st.to !== undefined) continue;
     const key = `${st.line}/${st.shift}`;

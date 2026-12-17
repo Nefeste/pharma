@@ -11,7 +11,7 @@ import type { Ymd } from './core/calendar';
 import type { RngState } from './core/rng';
 
 /** Версия схемы сохранения. Изменился формат — шаг миграции (src/engine/save.ts) и образец в тестах. */
-export const SCHEMA = 59;
+export const SCHEMA = 60;
 /** Общий срок прогноза и разбора исполнения в кампании. */
 export const PLAN_DAYS = 14;
 
@@ -519,6 +519,8 @@ export interface LineMachine {
 
 /** Упаковочная линия (docs/specs/2026-10-engine.md, 1г): формат, очистка, серия на линии, машины, паллета ГП, время потока. */
 export interface Line {
+  /** Люди у машин на начало отрезка запущенной упаковки. */
+  staffed?: number;
   /** Отказы этой серии до возобновления выхода. Ссылки по ключу, журнал может пополняться задним числом. */
   stops?: StopKey[];
   id: string;
@@ -1518,6 +1520,8 @@ export interface LineDay {
  * конец смены по графику и годные пачки каждого её часа, по порядку: доска «План — факт». У заданий до схемы 30 их нет.
  */
 export interface ShiftTask {
+  /** Человеко-секунды у машин и по составу линии. До схемы 60 измерения нет. */
+  crew?: { here: number; need: number };
   line: string;
   shift: Id;
   from: number;

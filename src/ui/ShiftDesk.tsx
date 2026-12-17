@@ -57,6 +57,7 @@ export function ShiftDesk({ v, hud, actions }: { v: Shift; hud: Hud; actions: Ac
         className={l === line ? 'on' : ''} aria-pressed={l === line} onClick={() => actions.showShift(l.n)}>
         {T.morning.line(l.n + 1)}{l.equipment.some(m => m.fault) && ' · ' + T.machine.fail}
       </button>)}</div>
+      <button type="button" data-test="shift-compare" onClick={() => actions.openKpi(undefined, line.n)}>{T.shiftWeek.compare}</button>
       <span>{when(v.at)}</span>
     </div>
     {ongoing.map(card)}

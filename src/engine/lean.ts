@@ -450,7 +450,7 @@ function openShift(db: ContentDb, s: PlantState, line: Line, shift: Id, len: num
     const left = jobs.reduce((n, j) => n + j.expect! - (j.state === 'running' ? line.made : 0), 0);
     plan = Math.max(0, Math.min(left, cap));
   }
-  s.shiftTasks.push({ line: line.id, shift, from: s.t, plan, start: line.packs + line.made, ends, hours: [] });
+  s.shiftTasks.push({ line: line.id, shift, from: s.t, plan, start: line.packs + line.made, ends, hours: [], crew: { here: 0, need: 0 } });
 }
 
 function closeShift(s: PlantState, line: Line, shift: Id) {

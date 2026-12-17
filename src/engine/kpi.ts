@@ -220,7 +220,7 @@ export function p90(a: readonly number[]): number | undefined {
   return v[Math.min(v.length - 1, Math.floor(v.length * 0.9))];
 }
 
-const share = (x: number, of: number) => (of > 0 ? Math.round((x * P_ONE) / of) : undefined);
+export const share = (x: number, of: number) => (of > 0 ? Math.round((x * P_ONE) / of) : undefined);
 
 // ---------------------------------------------------------------- записи, общие с видами
 

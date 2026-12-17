@@ -21,7 +21,7 @@ import type { Change, RouteChange } from '../engine/plan/schedule';
 import type { Lang } from '../i18n';
 import type { Quality } from '../render/view';
 import type { WallMode } from '../render/world';
-import type { DossierView } from '../sim/dossier';
+import type { DossierQuery, DossierView } from '../sim/dossier';
 import type { MrpView } from '../sim/mrp';
 import type { PortfolioView } from '../sim/portfolio';
 import type { GoalsView } from '../sim/goals';
@@ -173,7 +173,7 @@ export interface Hud {
   /** доска расследования (часть 4б): открыта ли, какое расследование выбрано (нет — последнее открытое), вид */
   inv: { open: boolean; id?: string; view?: InvView };
   /** досье серии (Б1д): открыто ли, какая серия — номер `B<n>`, вид; окно — поверх остальных */
-  dossier: { open: boolean; batch?: number; view?: DossierView };
+  dossier: { open: boolean; batch?: number; history?: DossierQuery['history']; view?: DossierView };
   /** экран «Кем вы будете» (3е): открыт ли, что отмечено */
   /** «Кем вы будете» (3е): открыт ли экран, отмеченные места и режимы их отделов, выбранные здесь (Б5б) */
   seats: { open: boolean; pick: SeatId[]; modes?: Partial<Record<Head, DeptMode>> };
@@ -506,6 +506,7 @@ export interface Actions {
   openInv(id: string): void;
   /** досье серии `B<n>` — поверх остальных окон; закрыть */
   openDossier(batch: number): void;
+  reviewDossier(history?: DossierQuery['history']): void;
   closeDossier(): void;
   /** справочник завода: открыть или закрыть (F1), вкладка */
   toggleRef(): void;

@@ -1,16 +1,17 @@
 // Досье серии (Б1д; docs/specs/2026-10-vertical-slice.md, «Б1д»; геймдизайн, §18): большое окно поверх остальных с вопросом
 // в заголовке — из чего сделана серия и кто её делал. Шапка, «Отвешено», стадии, упаковка, отклонения и решения — запись
 // по производству и запись по упаковке серии (GMP ЕАЭС, ч. I, пп. 4.20, 4.21). Каждая строка ведёт к вещи: партия — к её
-// паллете, оборудование и помещение — к ним, человек и отклонение — к их карточкам (docs/13-art.md, §11). Вид собирает
+// паллете, оборудование и помещение — к ним, человек — к карточке, отклонение — к разбору в досье. Вид собирает
 // поток расчёта без истины (src/sim/dossier.ts); здесь — слова и щелчок.
 import { roomLabel } from '../app/build';
 import { assetClass } from './assets';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
-import { PARAM_SCALE } from '../content/types';
+import { StageHistory } from './StageHistory';
+import { StageMeter } from './StageMeter';
 import { momentOf, type Ymd } from '../engine/core/calendar';
 import type { Thing } from '../sim/views';
 import { dayText, named, num, pctText, qtyText, T, whenText } from '../i18n';
-import type { DispRow, DossierView, LotQty, PackDossier, StageParam, StageRow, Who } from '../sim/dossier';
+import type { DispRow, DossierView, LotQty, PackDossier, StageRow, Who } from '../sim/dossier';
 import { db, docText } from './db';
 import { WhoList } from './Journal';
 import { priceLine } from './price';
@@ -144,45 +145,17 @@ function Disp({ v, start, actions }: { v: DossierView; start: Ymd; actions: Acti
   );
 }
 
-function StageMeter({ p }: { p: StageParam }) {
-  const w = T.shiftDesk;
-  const [lo, hi] = p.range;
-  const { target, value, sp, unit } = p;
-  const low = Math.min(lo, target, sp ?? lo, value ?? lo);
-  const high = Math.max(hi, target, sp ?? hi, value ?? hi);
-  const pos = (x: number) => low === high ? 50 : 6 + 88 * (x - low) / (high - low);
-  const outside = value !== undefined && (value < lo || value > hi);
-  // Достаточно знаков, чтобы соседние деления движка не слились на границе.
-  const scale = PARAM_SCALE[unit];
-  const number = (x: number) => num(x / scale, x % scale === 0 ? 0 : scale === 10 ? 1 : scale === 1000 ? 3 : 2);
-  const text = (x: number) => number(x) + ' ' + T.units[unit];
-  const range = number(lo) + '–' + text(hi);
-  const name = T.ref.params[p.id] ?? p.id;
-  return <div className="stage-meter" data-test="stage-meter">
-    <span data-test="dossier-param" data-param={p.id}>
-      {value === undefined ? T.regimes.target(name, text(target), range) : T.regimes.value(name, text(value), text(target), range)}
-      {sp !== undefined && ' · ' + T.regimes.sp(text(sp))}
-    </span>
-    <div className="stage-track" aria-hidden="true">
-      <i style={{ left: pos(lo) + '%', width: pos(hi) - pos(lo) + '%' }} />
-      <b style={{ left: pos(target) + '%' }}>│</b>
-      {sp !== undefined && <b className="setting" style={{ left: pos(sp) + '%' }}>▼</b>}
-      {value !== undefined && <b className={outside ? 'warn' : ''} style={{ left: pos(value) + '%' }}>●</b>}
-    </div>
-    <div className="stage-key">
-      <span>│ {w.goal}</span>{sp !== undefined && <span>▼ {w.setting}</span>}
-      {value === undefined ? <span>{w.noMeasure}</span> :
-        <strong className={outside ? 'warn' : ''}>● {w.reading} · {outside ? w.outside : w.inside}</strong>}
-    </div>
-  </div>;
-}
+type Review = (button: HTMLButtonElement, stage?: string, dev?: number) => void;
 
 /** Стадия досье; `first` — отвешивание: оно ничего не загружает, его итог — отвешенная масса, строки — в «Отвешено». */
-function Stage({ st, first, start, actions, batch, mine }: { st: StageRow; first: boolean; start: Ymd; actions: Actions; batch: string; mine: boolean }) {
+function Stage({ st, first, start, actions, batch, mine, review }: { review: Review; st: StageRow; first: boolean; start: Ymd; actions: Actions; batch: string; mine: boolean }) {
   const yieldPct = st.out !== undefined && st.in > 0 ? pctText(Math.round((st.out * 10000) / st.in), 1) : undefined;
   return (
     <li className={`dstage s-${st.state}`} tabIndex={-1} data-test="dossier-stage" data-stage={st.stage} data-state={st.state}>
       <div>
+        <button type="button" data-test="stage-history-open" onClick={e => review(e.currentTarget, st.stage, st.devs[0])}>
+          {T.stageHistory.title}{st.devs.length > 0 && ' · ' + T.dossier.devs + ' ' + st.devs.length}
+        </button>{' '}
         <b>{stageName(st.stage)}</b> <span className="muted">· {T.dossier.stageState[st.state]}</span>
         {st.from !== undefined ? <span className="muted"> · {st.to !== undefined ? T.dossier.packWhen(whenText(start, st.from), whenText(start, st.to)) : whenText(start, st.from)}</span> : null}
       </div>
@@ -253,9 +226,7 @@ function Stage({ st, first, start, actions, batch, mine }: { st: StageRow; first
               {p.dev !== undefined ? (
                 <>
                   {' · '}
-                  <Go to={{ kind: 'dev', n: p.dev }} actions={actions}>
-                    {T.dev.no(p.dev)}
-                  </Go>
+                  <button type="button" data-test="dossier-review" onClick={e => review(e.currentTarget, st.stage, p.dev)}>{T.dev.no(p.dev)}</button>
                 </>
               ) : null}
             </li>
@@ -282,9 +253,7 @@ function Stage({ st, first, start, actions, batch, mine }: { st: StageRow; first
           {st.devs.map((n, i) => (
             <span key={n}>
               {i > 0 ? ', ' : ''}
-              <Go to={{ kind: 'dev', n }} actions={actions}>
-                {T.dev.no(n)}
-              </Go>
+              <button type="button" data-test="dossier-review" onClick={e => review(e.currentTarget, st.stage, n)}>{T.dev.no(n)}</button>
             </span>
           ))}
         </div>
@@ -388,7 +357,7 @@ function Pack({ p, start, actions }: { p: PackDossier; start: Ymd; actions: Acti
   );
 }
 
-function Decisions({ v, start, actions }: { v: DossierView; start: Ymd; actions: Actions }) {
+function Decisions({ v, start, actions, review }: { review: Review; v: DossierView; start: Ymd; actions: Actions }) {
   const rows: ReactNode[] = [];
   if (v.bulkUnits !== undefined && v.yield !== undefined) rows.push(<div key="y">{T.dossier.yieldText(num(v.bulkUnits), pctText(v.yield, 1))}</div>);
   if (v.bulk)
@@ -421,9 +390,7 @@ function Decisions({ v, start, actions }: { v: DossierView; start: Ymd; actions:
           {devs.map((d, i) => (
             <span key={d.n}>
               {i > 0 ? ', ' : ''}
-              <Go to={{ kind: 'dev', n: d.n }} actions={actions}>
-                {T.dev.no(d.n)}
-              </Go>
+              <button type="button" data-test="dossier-review" onClick={e => review(e.currentTarget, d.stage, d.n)}>{T.dev.no(d.n)}</button>
               <span className="muted"> · {T.dev.state[d.status]}</span>
             </span>
           ))}
@@ -442,6 +409,25 @@ export function Dossier({ hud, actions }: { hud: Hud; actions: Actions }) {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
+  const reviewing = !!hud.dossier.history;
+  const previous = useRef<{ button: HTMLElement; scroll: number } | null>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const review: Review = (button, stage, dev) => {
+    previous.current = { button, scroll: button.closest('.dossier')?.scrollTop ?? 0 };
+    actions.reviewDossier({ stage, dev });
+  };
+  useLayoutEffect(() => {
+    const panel = title.current?.closest<HTMLElement>('.dossier');
+    if (!panel) return;
+    if (reviewing) {
+      panel.scrollTop = 0;
+      back.current?.focus({ preventScroll: true });
+    } else if (previous.current) {
+      panel.scrollTop = previous.current.scroll;
+      previous.current.button.focus({ preventScroll: true });
+      previous.current = null;
+    }
+  }, [reviewing]);
   const v = hud.dossier.view;
   const start = hud.start;
   const head = (k: string, val: ReactNode) => (
@@ -454,7 +440,8 @@ export function Dossier({ hud, actions }: { hud: Hud; actions: Actions }) {
     <div className="dossier panel" id="dossier" role="dialog" aria-labelledby="dossier-title" data-test="dossier" data-batch={hud.dossier.batch}>
       <div className="phead">
         <b id="dossier-title" tabIndex={-1} ref={title}>{v?.code ? T.dossier.title(v.code) : T.dossier.button}</b>
-        <span className="muted">{T.dossier.question}</span>
+        {reviewing ? <button type="button" ref={back} data-test="history-back" onClick={() => actions.reviewDossier()}>← {T.stageHistory.back} · Esc</button>
+          : <span className="muted">{T.dossier.question}</span>}
         <button type="button" className="close" onClick={() => actions.closeDossier()} title={T.card.closeHint}>
           ✕
         </button>
@@ -463,6 +450,8 @@ export function Dossier({ hud, actions }: { hud: Hud; actions: Actions }) {
       {v?.gone ? <div className="muted empty">{T.dossier.gone}</div> : null}
       {v && !v.gone ? (
         <>
+          {reviewing && <StageHistory key={hud.dossier.history?.stage} hud={hud} v={v} actions={actions}/>}
+          <div style={{ display: reviewing ? 'none' : 'contents' }}>
           <dl className="dhead" data-test="dossier-head">
             {v.product ? head(T.dossier.product, named(db?.products[v.product]?.name, v.product)) : null}
             {v.recipe ? head(T.dossier.recipe, docText('recipes', v.recipe)) : null}
@@ -503,20 +492,22 @@ export function Dossier({ hud, actions }: { hud: Hud; actions: Actions }) {
                 const row = e.currentTarget.closest('.dossier')?.querySelectorAll<HTMLElement>('.dstage')[i];
                 row?.focus({ preventScroll: true });
                 row?.scrollIntoView({ block: 'start' });
-              }}>{stageName(st.stage)} · {T.dossier.stageState[st.state]}</button>)}
+              }}>{stageName(st.stage)} · {T.dossier.stageState[st.state]}
+              {st.devs.length > 0 && <span className="warn"> · {T.dossier.devs} {st.devs.length}</span>}</button>)}
           </nav>}
           <Disp v={v} start={start} actions={actions} />
           <div className="dsec">
             <div className="msec">{T.dossier.stages}</div>
             <ol className="dstages">
               {(v.stages ?? []).map((st, i) => (
-                <Stage key={st.stage} st={st} first={i === 0} start={start} actions={actions} batch={`B${v.batch}`} mine={holds(hud, 'production')} />
+                <Stage review={review} key={st.stage} st={st} first={i === 0} start={start} actions={actions} batch={`B${v.batch}`} mine={holds(hud, 'production')} />
               ))}
             </ol>
           </div>
           {v.pack ? <Pack p={v.pack} start={start} actions={actions} /> : null}
-          <Decisions v={v} start={start} actions={actions} />
+          <Decisions review={review} v={v} start={start} actions={actions} />
           <WhoList rows={v.who} start={start} actions={actions} />
+          </div>
         </>
       ) : null}
     </div>

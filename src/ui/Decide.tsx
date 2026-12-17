@@ -75,7 +75,7 @@ function linkedText(x: DevCard['linked'][number]): string {
 }
 
 /** Карточка отклонения: тело. Решать — посту качества; чужой пост — кнопки гаснут, рядом подпись. */
-export function DevBody({ c, start, hud, actions }: { c: DevCard; start: Ymd; hud: Hud; actions: Actions }) {
+export function DevBody({ c, start, hud, actions, embedded }: { embedded?: boolean; c: DevCard; start: Ymd; hud: Hud; actions: Actions }) {
   const mine = holds(hud, 'quality');
   const late = c.status === 'open' && hud.t > c.due;
   const due = dayText(momentOf(start, c.due).day);
@@ -101,9 +101,9 @@ export function DevBody({ c, start, hud, actions }: { c: DevCard; start: Ymd; hu
           <Row k={T.card.batch}>
             <span data-test="dev-batch">{c.batch.code}</span>
             {c.batch.held ? <span className="warn"> · {T.dev.held}</span> : null}{' '}
-            <button type="button" onClick={() => actions.openDossier(c.batch!.n)} title={T.dossier.hint} data-test="dev-dossier">
+            {!embedded && <button type="button" onClick={() => actions.openDossier(c.batch!.n)} title={T.dossier.hint} data-test="dev-dossier">
               {T.dossier.button}
-            </button>
+            </button>}
           </Row>
         ) : null}
         {c.lot ? (
@@ -186,7 +186,7 @@ export function DevBody({ c, start, hud, actions }: { c: DevCard; start: Ymd; hu
           ))}
         </ul>
       )}
-      <div className="csec">{T.dev.assess}</div>
+      <div className="csec" id={embedded ? 'history-assess' : undefined} tabIndex={embedded ? -1 : undefined}>{T.dev.assess}</div>
       {c.assess ? (
         <div data-test="dev-assess">{c.assess.done === undefined ? T.dev.assessing(c.assess.verdict, who(c.assess.colleague)) : T.dev.assessed(c.assess.verdict, who(c.assess.colleague), whenText(start, c.assess.done))}</div>
       ) : c.status === 'open' ? (
@@ -196,7 +196,7 @@ export function DevBody({ c, start, hud, actions }: { c: DevCard; start: Ymd; hu
               <span className="muted">{T.dev.causePick}:</span>{' '}
               {[...c.signs, 'none'].map(x => (
                 <label key={x} className="pick">
-                  <input type="radio" name={`cause-${c.dev}`} checked={cause === x} onChange={() => setPick(x)} data-test={`dev-cause-${x}`} /> {causeText(x)}
+                  <input type="radio" name={`${embedded ? 'history-' : ''}cause-${c.dev}`} checked={cause === x} onChange={() => setPick(x)} data-test={`dev-cause-${x}`} /> {causeText(x)}
                 </label>
               ))}
             </div>
@@ -208,7 +208,7 @@ export function DevBody({ c, start, hud, actions }: { c: DevCard; start: Ymd; hu
             {T.dev.reject}
           </button>
           {c.inv ? (
-            <button type="button" onClick={() => actions.openInv(c.inv!)} data-test="dev-inv">
+            <button type="button" onClick={() => { if (embedded) actions.closeDossier(); actions.openInv(c.inv!); }} data-test="dev-inv">
               {T.dev.board}
             </button>
           ) : null}
@@ -216,7 +216,7 @@ export function DevBody({ c, start, hud, actions }: { c: DevCard; start: Ymd; hu
           {!mine ? <div className="warn">{T.levers.seat(T.seats.names.quality)}</div> : null}
         </div>
       ) : null}
-      <CapaBlock c={c} start={start} hud={hud} actions={actions} />
+      <CapaBlock embedded={embedded} c={c} start={start} hud={hud} actions={actions} />
       <WhoList rows={c.who} start={start} actions={actions} />
     </>
   );
@@ -227,14 +227,14 @@ export function DevBody({ c, start, hud, actions }: { c: DevCard; start: Ymd; hu
  * эффективности; «Выполнить» — у CAPA отдела, чей пост у игрока. Действия каталога — с вещью, исполнителем и ценой,
  * «Назначить CAPA» — посту «Качество».
  */
-function CapaBlock({ c, start, hud, actions }: { c: DevCard; start: Ymd; hud: Hud; actions: Actions }) {
+function CapaBlock({ c, start, hud, actions, embedded }: { embedded?: boolean; c: DevCard; start: Ymd; hud: Hud; actions: Actions }) {
   const mine = holds(hud, 'quality');
   const day = (t: number) => dayText(momentOf(start, t).day);
   const by = (x: string) => T.dev.capaBy[x] ?? headText(x as Parameters<typeof headText>[0]);
   const why = (r: string) => T.notices.why[r] ?? r;
   return (
     <>
-      <div className="csec" id="card-capa" tabIndex={-1}>{T.dev.capa}</div>
+      <div className="csec" id={embedded ? 'history-capa' : 'card-capa'} tabIndex={-1}>{T.dev.capa}</div>
       {c.capas.length === 0 ? <div className="muted">{T.dev.capaNone}</div> : null}
       <ul className="why" data-test="dev-capas">
         {c.capas.map(x => {

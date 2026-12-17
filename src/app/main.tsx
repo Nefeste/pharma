@@ -193,6 +193,7 @@ const actions: Actions = {
   openKpi: later('openKpi'),
   openInv: later('openInv'),
   openDossier: later('openDossier'),
+  reviewDossier: later('reviewDossier'),
   closeDossier: later('closeDossier'),
   investigate: later('investigate'),
   conclude: later('conclude'),

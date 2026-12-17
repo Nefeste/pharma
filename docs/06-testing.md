@@ -5,6 +5,7 @@
 | Что | Где | Что ловит |
 |---|---|---|
 | [Первая неделя директора](reports/2026-12-first-week.md) | `tools/test/first-week.test.ts`, `tools/bench/first-week.ts`, `e2e -- --only c1-week` со снимком | приоритет пробы, распоряжение по серии и возврат к решению, цели и хроника, сравнение правки расписания с прогоном |
+| [История стадии](reports/2026-12-stage-history.md) | `tools/test/stage-history.test.ts`, `npm run e2e -- --only stage-history` | отказ, ремонт и возврат оператора, время точек, связь отклонений и решений, права постов, возврат к источнику |
 | [Смены за неделю](reports/2026-12-shift-week.md) | `tools/test/shift-week.test.ts`, `npm run e2e -- --only shift-week` | ночь и граница недели, смены без задания, допуски, схема 59 → 60, выбор задания и состава выпуска, возврат от сотрудника |
 | [Остановка линии](reports/2026-12-line-stops.md) | `tools/test/line-stops.test.ts`, `npm run e2e -- --only stops` | причина ожидания, ремонт и пуск, права и приоритет, утверждение плана, загрузка, следующая планёрка |
 | [Смена упаковки](reports/2026-12-shift-overview.md) | `tools/test/shift-overview.test.ts`, `npm run e2e -- --only overview` | автопауза до закрытия часа, доска и темп, склад под заказ, машина, досье и возврат |

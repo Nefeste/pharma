@@ -1407,6 +1407,17 @@ export const en: Strings = {
     stock: 'At failure', orders: 'Orders for this SKU', spare: 'Waited for a spare', closed: 'Job completed',
     recent: 'Stop outcomes', noHour: 'No full hour', met: 'Shift target met', short: 'Packs short',
   },
+  stageHistory: {
+    repair: 'Repair completed',
+    title: 'Stage history', batch: 'Batch events', review: 'Deviation review', back: 'Back to dossier', next: 'Next stage',
+    all: 'All events', important: 'Stops and deviations', missing: 'No matching records yet', empty: 'No deviations recorded',
+    start: 'Work started', finish: 'Stage completed', stop: 'Stopped', resume: 'Work resumed',
+    walking: 'Staff on the way', waiting: 'Waiting', stopped: 'Work stopped', elapsed: 'Time since start',
+    assigned: 'Action assigned', done: 'Action completed', ok: 'Check passed', repeat: 'Deviation recurred',
+    assess: 'Decision sent for assessment', assessed: 'Assessment completed', recorded: 'Stage record',
+    detail: 'Select a deviation number in the history', missingCard: 'Record not found in this history',
+    samples: 'Control points', by: 'Stage staff', active: 'In progress', changed: 'Classification changed',
+  },
   shiftWeek: {
     compare: 'Compare shifts', title: 'Last seven days', month: 'By month', closed: 'Good packs by completed shift',
     key: 'Actual / target · dashed', reference: 'Compare with', diff: 'Difference', points: 'pp', rate: 'Packs per hour',

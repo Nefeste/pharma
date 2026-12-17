@@ -28,7 +28,7 @@ export const clsText = (cls: string) => T.dev.cls[cls] ?? cls;
 export const headText = (h: Head) => T.journal.namesIn[h] ?? T.journal.names[h] ?? h;
 
 /** Узел словами — узел и машина по записи вида машины. */
-function partWords(u: CapaUnit): string {
+export function partWords(u: CapaUnit): string {
   const rec = db?.equipment[u.machine] ?? db?.machines[u.machine];
   const name = named(rec?.parts.find(x => x.id === u.part)?.name, u.part);
   return rec ? `${name} · ${named(rec.name, u.machine)}` : name;

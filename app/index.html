@@ -790,6 +790,30 @@
     .dossier .stage-jump, .stage-key { display: flex; flex-wrap: wrap; gap: var(--sp-3); font-size: var(--fs-small); }
     .dossier .stage-jump button { font-size: var(--fs-small); white-space: normal; }
     .dossier .stage-jump [aria-current] { border-color: var(--accent); }
+    .dossier:has(.stage-history) { box-sizing: border-box; }
+    .history-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+    .history-links > b { margin-right: auto; }
+    .stage-history { min-height: 0; display: flex; flex-direction: column; gap: var(--sp-4); font-size: var(--fs-small); }
+    .history-info { display: flex; gap: var(--sp-4) var(--sp-8); align-items: center; flex-wrap: wrap; padding: var(--sp-4) var(--sp-5); background: var(--accent-wash-1); border-radius: var(--r-m); }
+    .history-info > div:first-child { flex: 1; }
+    .history-info b { font-size: var(--fs-title); }
+    .history-info strong:not(.warn) { color: var(--accent-hover); }
+    .history-columns { display: grid; grid-template-columns: 1.08fr 1fr; gap: var(--sp-5); min-height: 0; }
+    .history-columns section { min-width: 0; background: var(--wash); border-radius: var(--r-m); padding: 0 var(--sp-5) var(--sp-4); }
+    .history-columns section:first-child { display: flex; flex-direction: column; min-height: 0; }
+    .history-filter { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; padding: var(--sp-4) 0; }
+    .history-log { list-style: none; overflow-y: auto; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
+    .history-log li { display: grid; grid-template-columns: max-content 1fr auto; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-3); border-top: 1px solid var(--line); }
+    .history-log time { color: var(--muted); }
+    .history-log li.warn { border-left: 3px solid var(--warn); }
+    .stage-history button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-wash-1); color: var(--accent-hover); }
+    .history-review { overflow-y: auto; overflow-wrap: anywhere; }
+    .history-review dl { display: grid; grid-template-columns: 1fr 2fr; gap: var(--sp-2) var(--sp-3); margin: var(--sp-4) 0; }
+    .history-review dt { color: var(--muted); }
+    .history-review dd { margin: 0; }
+    .history-review .csec { margin: var(--sp-5) 0 var(--sp-2); }
+    .history-review ul.why { margin: 0; padding-left: var(--sp-7); }
+    .history-review button { white-space: normal; }
     .dossier .dstage { scroll-margin-top: 64px; }
     .dossier .dstage:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
     .stage-meter { padding-block: var(--sp-3); font-variant-numeric: tabular-nums; }

@@ -178,7 +178,10 @@ export function devCard(db: ContentDb, s: PlantState, n: number): DevCard | unde
     opened: d.opened,
     status: d.status,
     equipment: (rec?.equipment ?? []).map(id => s.equipment[id]?.type ?? id),
-    people: (rec?.people ?? []).flatMap(id => (s.people[id] ? [{ role: s.people[id].role, tab: s.people[id].tab }] : [])),
+    people: (rec?.people ?? []).flatMap(id => {
+      const person = s.people[id] ?? s.hiring.former[id];
+      return person ? [{ role: person.role, tab: person.tab }] : [];
+    }),
     linked: linkedTests(db, s, d),
     due: dueOf(db, s, d),
     cls: d.cls,
@@ -221,7 +224,7 @@ export function devCard(db: ContentDb, s: PlantState, n: number): DevCard | unde
     if (pending) out.none = { why: 'testPending', test: pending.test };
     else if (bad) out.none = { why: 'outOfSpec', test: bad.test };
   }
-  const inv = d.inv ?? Object.values(s.investigations).find(i => i.batch === d.batch && i.status === 'open')?.id;
+  const inv = d.inv ?? (d.batch ? Object.values(s.investigations).find(i => i.batch === d.batch && i.status === 'open')?.id : undefined);
   if (inv) out.inv = inv;
   const who = whoDev(s, d.id);
   if (who.length > 0) out.who = who;

@@ -485,7 +485,8 @@ export class Game {
         if (hud.po.open) this.store.set({ po: { ...this.store.get().po, view: d } });
       } else if (d.view === 'dossier') {
         const x = this.store.get().dossier;
-        if (x.open && x.batch === d.batch) this.store.set({ dossier: { ...x, view: d } });
+        if (x.open && x.batch === d.batch && (d.gone || (x.history?.stage === d.history?.stage && x.history?.dev === d.history?.dev)))
+          this.store.set({ dossier: { ...x, view: d } });
       } else if (d.view === 'ref') {
         if (hud.ref.open) this.store.set({ ref: { ...this.store.get().ref, view: d } });
       } else if (d.view === 'policies') {
@@ -1403,6 +1404,12 @@ export class Game {
       this.store.set({ dossier: { open: true, batch, ...(x.batch === batch && x.view ? { view: x.view } : {}) } });
       this.sendViews();
     },
+    reviewDossier: history => {
+      const x = this.store.get().dossier;
+      if (!x.open) return;
+      this.store.set({ dossier: { ...x, history } });
+      this.sendViews();
+    },
     closeDossier: () => {
       this.store.set({ dossier: { open: false } });
       this.sendViews();
@@ -2255,7 +2262,7 @@ export class Game {
     if (h.gantt.open && h.gantt.tab === 'mrp') list.push({ id: 'mrp', view: 'mrp' });
     if (h.inv.open) list.push({ id: 'inv', view: 'inv', ...(h.inv.id ? { inv: h.inv.id } : {}) });
     if (h.journal.open) list.push({ id: 'journal', view: 'journal', page: h.journal.page, ...(h.journal.seat ? { seat: h.journal.seat } : {}), ...(h.journal.who ? { who: h.journal.who } : {}), ...(h.journal.focus !== undefined ? { focus: h.journal.focus } : {}) });
-    if (h.dossier.open && h.dossier.batch !== undefined) list.push({ id: 'dossier', view: 'dossier', batch: h.dossier.batch });
+    if (h.dossier.open && h.dossier.batch !== undefined) list.push({ id: 'dossier', view: 'dossier', batch: h.dossier.batch, history: h.dossier.history });
     if (h.ref.open) list.push({ id: 'ref', view: 'ref' });
     // «Найти» (Б13, шаг 4): пока окно открыто и в поле есть текст; названия типов помещений — на языке окна
     if (h.find.open && h.find.text.trim()) list.push({ id: 'find', view: 'find', text: h.find.text, rooms: T.roomTypes as Record<string, string> });
@@ -2585,6 +2592,7 @@ export class Game {
         const h = this.store.get();
         if (this.builder.cancel()) this.buildHud();
         else if (h.gantt.drag) this.actions.cancelDrag();
+        else if (h.dossier.open && h.dossier.history) this.actions.reviewDossier();
         else if (h.dossier.open) this.actions.closeDossier();
         else if (h.po.open) this.actions.togglePo();
         else if (h.pauses.open) this.actions.togglePauses();

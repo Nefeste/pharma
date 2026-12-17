@@ -7,6 +7,8 @@
 import type { ContentDb, Id, ParamUnit } from '../content/types';
 import { batchNo } from '../engine/batchno';
 import { RECON_LIMIT, usedByCount } from '../engine/line';
+import { devsOf } from '../engine/qa';
+import { stageHistory, type StageHistory, type HistoryQuery } from './stageHistory';
 import { stageMass } from '../engine/mes';
 import { editInFrozen, editPrice } from '../engine/plan/price';
 import { planOf } from '../engine/plant';
@@ -18,6 +20,7 @@ import { whoBatch, type WhoRow } from './journal';
 import { wastedAt } from './waste';
 
 export interface DossierQuery {
+  history?: HistoryQuery;
   view: 'dossier';
   /** номер серии: `B<n>` */
   batch: number;
@@ -151,6 +154,7 @@ export interface PackDossier {
 }
 
 export interface DossierView {
+  history?: StageHistory;
   view: 'dossier';
   batch: number;
   /** серии больше нет в учёте завода */
@@ -251,7 +255,7 @@ export function dossierView(db: ContentDb, s: PlantState, q: DossierQuery): Doss
   const r = db.recipes[b.recipe];
   const plan = planOf(db, s.plan);
   const src = lines(b);
-  const devs = Object.values(s.deviations).filter(d => d.batch === b.id);
+  const devs = devsOf(s, b);
   const disp: DispRow[] = r.bom.map(l => {
     const mine = src.filter(x => x.material === l.material);
     return { material: l.material, stage: l.stage, norm: l.qty, potency: !!l.potency, qs: !!l.qs, qty: mine.reduce((n, x) => n + x.qty, 0), lots: lotsOf(s, mine) };
@@ -259,7 +263,7 @@ export function dossierView(db: ContentDb, s: PlantState, q: DossierQuery): Doss
   const running = Object.values(s.tasks).find(t => t.kind === 'stage' && t.batch === b.id);
   const stages: StageRow[] = r.stages.map((st, k) => {
     const rec = b.records.find(x => x.stage === st.id);
-    const now = !rec && k === b.stage && b.status === 'process' && b.room !== undefined && !!running;
+    const now = !rec && k === b.stage && b.status === 'process' && b.room !== undefined && !!(running || b.run);
     const roomId = rec?.room ?? (now ? b.room! : (stageRoom(db, s, b, k) ?? plan.roomOf[st.room]));
     const eq = rec ? rec.equipment : Object.values(s.equipment).filter(e => e.room === roomId && st.equipment.includes(e.type)).map(e => e.id);
     const out: StageRow = {
@@ -292,7 +296,11 @@ export function dossierView(db: ContentDb, s: PlantState, q: DossierQuery): Doss
       out.to = rec.end;
       out.out = rec.out;
       out.loss = rec.loss;
-    } else if (now) out.from = b.run?.start ?? running!.times?.[1] ?? running!.created;
+    } else if (now) {
+      // Начало задачи включает путь. На месте стадия начнётся только после прихода людей.
+      const start = b.run?.start ?? running?.times?.[1];
+      if (start !== undefined && start <= s.t) out.from = start;
+    }
     return out;
   });
   const first = b.records[0];
@@ -341,6 +349,7 @@ export function dossierView(db: ContentDb, s: PlantState, q: DossierQuery): Doss
   if (b.pack) view.pack = packOf(db, s, b, b.pack);
   const who = whoBatch(s, b, db);
   if (who.length > 0) view.who = who;
+  if (q.history) view.history = stageHistory(db, s, b, stages, running, devs, q.history);
   return view;
 }
 

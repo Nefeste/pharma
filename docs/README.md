@@ -70,6 +70,7 @@
     [составной план восстановления](reports/2026-12-combined-recovery.md),
     [сравнение планов директора](reports/2026-12-recovery-options.md) и
     [разбор исполнения](reports/2026-12-plan-execution.md).
+    [История стадии и отклонения в досье](reports/2026-12-stage-history.md).
     [Смены, люди и качество за неделю](reports/2026-12-shift-week.md).
     [Отказ, решение директора и итог остановки](reports/2026-12-line-stops.md).
     [Смена упаковки и переход к стадии](reports/2026-12-shift-overview.md).

@@ -1,5 +1,8 @@
 // Смена в «Сейчас». У задания и у потерь линии разные границы учёта.
 import type { ContentDb } from '../content/types';
+import { DAY } from '../engine/core/calendar';
+import { lineWaits } from '../engine/line';
+import { stopRows } from './stops';
 import { batchNo } from '../engine/batchno';
 import { orderRisks } from '../engine/market';
 import { planOf } from '../engine/plant';
@@ -33,10 +36,11 @@ export function shiftView(db: ContentDb, s: PlantState) {
     const demand = sku ? orders.filter(o => o.lines.some(x => x.sku === sku)).map(o => ({
       order: o.id, n: Number(o.id.slice(1)), due: o.due, short: risks.some(r => r.order === o.id && r.short.includes(sku)),
     })).sort((a, b) => a.due - b.due) : [];
+    const waits = line ? lineWaits(db, s, line) : [];
     const equipment = machines.map((_, k) => {
       const m = line?.machines[k];
       const fault = failed.find(p => p.machine === m?.id);
-      return { type: layout.lines[n].machines[k].type, state: m?.state,
+      return { type: layout.lines[n].machines[k].type, state: m?.state, wait: waits[k],
         fault: fault && { since: fault.failed, repair: repairState(s, fault.task) } };
     });
     return { n, board, pace: board && paceOf(board), sum, equipment, demand,
@@ -54,5 +58,5 @@ export function shiftView(db: ContentDb, s: PlantState) {
       : b.held ? 'held' : b.checked === undefined ? 'transfer' : 'pending';
     return [{ ...label(b), step, busy: task?.state === 'busy', wait: task?.why }] as const;
   });
-  return { at: s.t, lines, queue };
+  return { at: s.t, lines, queue, stops: stopRows(db, s, s.t - DAY) };
 }

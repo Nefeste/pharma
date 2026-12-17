@@ -103,7 +103,10 @@ function Incident({ hud, v, actions, materials, stale }: {
       {order && <strong data-test="incident-risk">{t.failed} · {order} · {risk(current)} → {risk(proposed)}</strong>}
     </section>
     {!view.inDraft && <div className="incident-choices" aria-label={t.preview} role="group">
-      <button type="button" onClick={() => actions.toggleGantt()} data-test="incident-keep">
+      <button type="button" onClick={() => {
+        if (info.stop && holds(hud, 'director')) actions.stopChoice(info.stop, 'keep');
+        actions.toggleGantt();
+      }} data-test="incident-keep">
         <b>{t.keep}</b><span>{t.unchangedPlan} · {shortage(boxes)}</span>
       </button>
       {view.options.map(o => <button type="button" key={o.key} onClick={() => actions.recoverBatch(o.key)}
@@ -178,7 +181,7 @@ function Editor({ hud, actions, v, stale, materials, whyText }: {
         <b>{one ? T.plan.draftCol : restore ? t.restore : dayEarlier ? t.dayEarlier : t.earlier}</b>
         <span className="muted">{one ? t.check : restore ? t.restoreHint : dayEarlier ? t.dayHint : t.earlyHint}</span>
         {!available && <span className="warn">{t.noTime}</span>}
-        {!one && (mine
+        {!one && !(view.incident?.stop && holds(hud, 'director')) && (mine
           ? <button type="button" className="on" disabled={!available || v.now !== hud.t || view.selected !== (g.recoverBatch ?? '')} onClick={() => actions.recoverDraft()} data-test="recovery-add">{t.draft}</button>
           : <span className="muted">{t.seat}</span>)}
         {holds(hud, 'director') && change.notBefore >= v.now && change.notBefore < pick.approved &&

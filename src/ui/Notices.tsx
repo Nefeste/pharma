@@ -74,6 +74,7 @@ export function NoticeList({ s, actions }: { s: Hud; actions: Actions }) {
           {!groups[filter].length && <div className="muted empty">{all.length ? w.noMatches : w.noNotices}</div>}
           {groups[filter].map(n => {
             const go = n.go;
+            const machine = go && 'thing' in go && go.thing.kind === 'machine' ? go.thing : undefined;
             return (
               <div key={n.id} className={n.stop ? 'news-row stopped' : 'news-row'} data-test="notice-row" data-stop={!!n.stop}>
                 <div className="news-meta">
@@ -88,6 +89,8 @@ export function NoticeList({ s, actions }: { s: Hud; actions: Actions }) {
                   <span>{n.text}</span>
                   <span className="news-target">{where(go)} →</span>
                 </button> : <span>{n.text}</span>}
+                {machine && <button type="button" className="news-compare" data-test="notice-shift"
+                  onClick={() => { close(); actions.showShift(machine.line); }}>{T.shiftDesk.tab}</button>}
                 {n.signal && <button type="button" className="news-compare" data-test="notice-recovery" data-kind={n.signal.event.kind}
                   onClick={() => { close(); actions.recoverNotice(n.id); }}>{T.recovery.compare}</button>}
               </div>

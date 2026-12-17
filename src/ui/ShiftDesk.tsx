@@ -2,6 +2,7 @@ import { HOUR, momentOf } from '../engine/core/calendar';
 import { clock, durText, named, num, pctText, T, whenText } from '../i18n';
 import type { FloorBoard } from '../sim/floor';
 import type { NowView } from '../sim/now';
+import { LineStop } from './LineStop';
 import { db } from './db';
 import type { Actions, Hud } from './store';
 
@@ -44,6 +45,11 @@ export function ShiftDesk({ v, hud, actions }: { v: Shift; hud: Hud; actions: Ac
     <button type="button" data-test="shift-dossier" onClick={() => actions.openDossier(item.bn)}>
       {item.code} · {T.dossier.button}
     </button>;
+  const stops = v.stops.filter(r => r.n === line.n);
+  const ongoing = stops.filter(r => r.active || (r.stopped !== undefined && r.resumed === undefined && r.ended === undefined));
+  const recent = stops.filter(r => !ongoing.includes(r));
+  const card = (r: typeof stops[number]) => <LineStop key={r.key.machine + '/' + r.key.part + '/' + r.key.at}
+    r={r} hud={hud} actions={actions}/>;
   const { oee, loss, neighbour } = sum;
   return <div className="shift-desk" data-test="shift-desk">
     <div className="shift-cap">
@@ -53,6 +59,7 @@ export function ShiftDesk({ v, hud, actions }: { v: Shift; hud: Hud; actions: Ac
       </button>)}</div>
       <span>{when(v.at)}</span>
     </div>
+    {ongoing.map(card)}
     <section className="shift-summary">
       <div className="shift-cap">
         {b ? <><b>{b.to === undefined ? w.live : w.closed} · {named(db?.shifts[b.shift]?.name, b.shift)}</b>
@@ -90,12 +97,14 @@ export function ShiftDesk({ v, hud, actions }: { v: Shift; hud: Hud; actions: Ac
         title={w.open} onClick={e => actions.follow({ kind: 'machine', line: line.n, k }, e.currentTarget)}>
         <span>{machine(k)}{k === sum.key && <small> · {w.key}</small>}</span>
         <span className={m.fault ? 'warn' : ''}>{m.fault ? T.machine.fail : m.state ? T.machine[m.state] : '—'} ↗</span>
+        {m.wait && <span>{T.stops.wait[m.wait.kind]}{'k' in m.wait && ' · ' + machine(m.wait.k)}</span>}
         {m.fault && <span className="warn">{m.fault.since !== undefined && w.since + ' ' + when(m.fault.since) + ' · '}
           {T.morning.repair[m.fault.repair]}</span>}
       </button>)}
       {line.finished.length > 0 && <details><summary>{w.completed} · {line.finished.length}</summary>
         {line.finished.map(r => <div key={r.bn}>{when(r.at)} · {batchLink(r)}</div>)}</details>}
     </section>
+    {recent.length > 0 && <details><summary>{T.stops.recent} · {recent.length}</summary>{recent.map(card)}</details>}
     {batch && <section className="shift-demand">
       <div className="shift-cap"><b>{w.demand} · {line.demand.length}</b>
         <button type="button" data-test="shift-recovery" onClick={() => {

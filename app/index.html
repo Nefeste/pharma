@@ -673,6 +673,14 @@
     .shift-column { position: relative; height: 40px; margin: var(--sp-2) 0 0; background: var(--wash); }
     .shift-column i { position: absolute; inset: auto 18% 0; background: var(--accent); }
     .shift-column em { position: absolute; inset-inline: 4%; border-top: 2px dashed var(--text); }
+    .line-stop { margin-top: var(--sp-3); display: grid; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); background: var(--wash); border-left: 3px solid var(--accent); font-variant-numeric: tabular-nums; }
+    .line-stop.pending { border-color: var(--warn); }
+    .line-stop.pending .shift-cap b { color: var(--warn); }
+    .line-stop .stop-steps, .stop-numbers { display: flex; gap: var(--sp-3) var(--sp-6); align-items: center; flex-wrap: wrap; }
+    .line-stop button { font-size: var(--fs-small); white-space: normal; }
+    .stop-numbers > div { display: grid; gap: var(--sp-1); flex: 1 1 auto; background: var(--accent-wash-1); padding: var(--sp-4); }
+    .line-stop small { color: var(--muted); }
+    .stop-orders { display: grid; gap: var(--sp-2); }
     .shift-desk .shift-loss { border-left: 3px solid var(--warn); }
     .shift-desk .shift-machine { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; width: 100%; padding: var(--sp-3) 0; text-align: left; white-space: normal; }
     .shift-desk .shift-machine:hover { background: var(--accent-wash-1); }

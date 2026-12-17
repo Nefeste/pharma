@@ -6,7 +6,7 @@ import { otIn, shipmentMargins } from '../kpi';
 import { admitted, matrixOf } from '../quals';
 import { pendingOf, scheduleOn } from '../shifts';
 import { PLAN_DAYS } from '../types';
-import type { Command, PlantState, RecoveryMeasure, RecoveryPlan, StageRecord, WaitCause } from '../types';
+import type { Command, StopKey, PlantState, RecoveryMeasure, RecoveryPlan, StageRecord, WaitCause } from '../types';
 import { quickRecovery } from './recoveryDraft';
 import type { PlanImpact, Range, RunSum } from './run';
 import { type Forecast, forecast } from './schedule';
@@ -29,6 +29,7 @@ type Stage = { stage: string; from: number; to: number };
 type Wait = { why: WaitCause; from: number; to: number };
 type Tracked = { batch: string; previous?: number; stages: Stage[]; wait?: Wait };
 export interface Execution {
+  stop?: StopKey;
   name?: string;
   plan: RecoveryPlan;
   until: number;
@@ -63,7 +64,7 @@ export function beginExecution(db: ContentDb, s: PlantState, cmd: Extract<Comman
     .map(o => ({ order: o.id, due: o.due }));
   const log = s.planning.executions ??= [];
   if (log[0] && !log[0].closed) log[0].closed = observe(db, s, log[0]);
-  log.unshift({ plan: structuredClone(plan), name, until, jobs, orders,
+  log.unshift({ plan: structuredClone(plan), name, until, jobs, orders, ...(cmd.stop ? { stop: { ...cmd.stop } } : {}),
     fee: plan.fast.reduce((sum, x) => sum + x.fee, 0),
     prediction: prediction?.key === JSON.stringify(plan) && prediction.days === PLAN_DAYS
       ? structuredClone(prediction) : undefined });

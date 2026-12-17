@@ -1,6 +1,7 @@
 // Планёрка в 08:00 (docs/specs/2026-10-panels.md, 3в; docs/13-art.md, §11): страница, которую читают минуту, — ваше место
 // за время на нём (3е), вчера в цифрах, одна главная потеря, одна подсказка; что было с прошлой планёрки; что ждёт сейчас. Большое окно поверх карты с
 // вопросом в заголовке. Вид собирает поток расчёта (src/sim/report.ts) без слов и без истины; слова — отсюда.
+import { LineStop } from './LineStop';
 import { press } from './press';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { SymbolIcon } from './Symbol';
@@ -577,6 +578,7 @@ export function Morning({ v, day, start, plant, pause, actions, hud, scenario }:
   };
   const w = T.morning;
   const links = [['summary', w.overview], ['yesterday', w.yesterdayLink], ['events', w.events], ['daily', w.planLink], ['now', w.queues]];
+  if (v?.stops.length) links.splice(1, 0, ['stops', T.stops.jump]);
   if (v?.trail) links.splice(1, 0, ['trail', T.trail.jump]);
   const totals = v && [
     { key: 'asks', name: w.decisions, count: v.asks.length },
@@ -630,6 +632,11 @@ export function Morning({ v, day, start, plant, pause, actions, hud, scenario }:
               </button>
             ))}
           </div>
+          {v.stops.length > 0 && <section className="decision-trail" data-test="morning-stops">
+            <div className="trail-head"><b>{T.stops.title} · {v.stops.length}</b></div>
+            {v.stops.map(r => <LineStop key={r.key.machine + '/' + r.key.part + '/' + r.key.at}
+              r={r} hud={hud} actions={actions} meeting/>)}
+          </section>}
           <DecisionTrail v={v} hud={hud} actions={actions}/>
           {!v.first && (
             <div className="mblock main" data-test="morning-main">

@@ -34,6 +34,7 @@ import { concludeCommand, invDone, investigateCommand, invStep, newIncident } fr
 import { trimJournal } from './journal';
 import { kpiHour, newKpi } from './kpi';
 import { labDone, runDone, rushCommand, startSampling } from './lab';
+import { chooseStop } from './stops';
 import { leanHour, leanStep, newLoss } from './lean';
 import { leaveCommand, leaveHour } from './leave';
 import { lineDone, lineEvent, lineHour, lineStep, lineUpdate, newLines } from './line';
@@ -315,12 +316,19 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
       steps(db, s, notices);
       return notices;
     }
+    case 'stopChoice': {
+      if (!chooseStop(s, cmd.stop, cmd.choice)) return [{ kind: 'refused', cmd: cmd.kind, why: 'planChanged' }];
+      const notices: Notice[] = [];
+      if (cmd.choice === 'priority') steps(db, s, notices);
+      return notices;
+    }
     case 'recoverPlan': {
       const { plan } = cmd;
       // Все строки проверяются на одном состоянии. До последней правки не запускаем
       // комплектовку, иначе первое задание может занять ресурс следующего.
       if (!validRecovery(db, s, plan)) return [{ kind: 'refused', cmd: cmd.kind, why: 'planChanged' }];
       const notices: Notice[] = [];
+      if (cmd.stop && !chooseStop(s, cmd.stop, 'plan', cmd.name)) return [{ kind: 'refused', cmd: cmd.kind, why: 'planChanged' }];
       beginExecution(db, s, cmd);
       // Все распоряжения принимаются до общей раздачи работ. Допуск к новой
       // профессии появится только после обычного обучения и проверки.

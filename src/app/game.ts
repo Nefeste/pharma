@@ -1821,9 +1821,15 @@ export class Game {
       this.sendViews();
       this.seenLetters();
     },
+    showShift: shift => {
+      if (this.store.get().morning.open) this.actions.closeMorning(false);
+      const n = this.store.get().now;
+      this.store.set({ ...this.rightClosed('now'), now: { ...n, open: true, shift } });
+      this.sendViews();
+    },
     toggleNow: () => {
       const n = this.store.get().now;
-      this.store.set({ now: { ...n, open: !n.open }, ...this.rightClosed('now') });
+      this.store.set({ now: { ...n, open: !n.open, shift: undefined }, ...this.rightClosed('now') });
       if (n.open) document.querySelector<HTMLButtonElement>('.departments [data-id=now]')?.focus({ preventScroll: true });
       this.sendViews();
     },
@@ -2240,7 +2246,7 @@ export class Game {
     if (h.portfolio.open) list.push({ id: 'portfolio', view: 'portfolio' });
     if (h.sop.open) list.push({ id: 'sop', view: 'sop', ...(h.sop.draft ? { draft: Object.fromEntries(Object.entries(h.sop.draft).map(([p, xs]) => [p, [...xs]])) } : {}) });
     // «Сейчас» — и при закрытой панели: карточке — для «Смотреть», смотрящему — чтобы знать, когда работа кончилась
-    if (h.now.open || this.selected || this.watching) list.push({ id: 'now', view: 'now' });
+    if (h.now.open || this.selected || this.watching) list.push({ id: 'now', view: 'now', ...(h.now.open && h.now.shift !== undefined ? { shift: true } : {}) });
     // «Пол» (Б1и) — пока включён слой «Загрузка», «Узкие места» (Б1к) или «Потери» (Б1л) и пока открыта карточка помещения
     // или машины: в ней блоки «Загрузка», «Узкие места» и «Потери»; «Андон» (Б1к) — пока включён слой «Проблемы»
     if (h.layer === 'load' || h.layer === 'bottle' || h.layer === 'losses' || this.selected?.kind === 'room' || this.selected?.kind === 'machine') list.push({ id: 'floor', view: 'floor', win: h.floor.win });

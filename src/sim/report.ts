@@ -172,6 +172,11 @@ export interface BrokenRow {
   repair: 'busy' | 'open' | 'spare';
 }
 
+export function repairState(s: PlantState, taskId?: string): BrokenRow['repair'] {
+  const task = taskId ? s.tasks[taskId] : undefined;
+  return task ? (task.state === 'busy' ? 'busy' : 'open') : 'spare';
+}
+
 /** Заказ под угрозой — по правилу движка (`orderRisks`, market.ts): его же разбирает тревога часа (Б2а). */
 export type RiskRow = OrderRisk;
 
@@ -524,10 +529,7 @@ export function morningView(db: ContentDb, s: PlantState, q: MorningQuery): Morn
   const short = [...byKey.values()];
   const broken: BrokenRow[] = Object.values(s.parts)
     .filter(p => p.state === 'failed')
-    .map(p => {
-      const task = p.task ? s.tasks[p.task] : undefined;
-      return { ...thingOf(db, s, p.machine), part: p.type, since: p.failed ?? s.t, repair: task ? (task.state === 'busy' ? 'busy' : 'open') : 'spare' };
-    });
+    .map(p => ({ ...thingOf(db, s, p.machine), part: p.type, since: p.failed ?? s.t, repair: repairState(s, p.task) }));
   const next = s.cash.dues.filter(d => d.sum < 0).sort((a, b) => a.due - b.due)[0];
   const rejects = rejectSum(db, s, from, at);
   const month = monthClose(s, at);

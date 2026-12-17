@@ -3,6 +3,7 @@
 // «Смотреть» — туда же и ×1, пока работа не кончится. Вид собирает поток расчёта (src/sim/now.ts), сколько прошло —
 // окно по своим часам.
 import { useLayoutEffect, useRef, useState } from 'react';
+import { ShiftDesk } from './ShiftDesk';
 import { SymbolIcon } from './Symbol';
 import { momentOf, type Ymd } from '../engine/core/calendar';
 import { clock, durText, named, num, T, whenText } from '../i18n';
@@ -104,29 +105,36 @@ export function rowWhen(r: NowRow, t: number, start?: Ymd): string {
 export function Now({ hud, actions }: { hud: Hud; actions: Actions }) {
   const v = hud.now.view;
   const w = T.now;
+  const shift = hud.now.shift !== undefined;
   const [dept, setDept] = useState<NowDept>();
   const body = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLElement>(null);
   useLayoutEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
-  useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [dept]);
+  useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [dept, hud.now.shift]);
   const rows = v?.rows ?? [];
   const groups = NOW_DEPTS.map(id => ({ id, rows: rows.filter(r => r.dept === id) }));
   return (
-    <div className="stock panel nowp" id="now" role="dialog" aria-labelledby="now-title" data-test="now">
+    <div className={'stock panel nowp' + (shift ? ' shift-open' : '')} id="now" role="dialog" aria-labelledby="now-title" data-test="now">
       <div className="phead">
         <SymbolIcon name="now" /><b id="now-title" ref={title} tabIndex={-1}>{w.title}</b>
-        <span className="muted">{w.question}</span>
+        <span className="muted">{shift ? T.shiftDesk.question : w.question}</span>
         <button type="button" className="close" onClick={actions.toggleNow} title={T.card.closeHint}>✕</button>
       </div>
-      {v && <div className="filters shift-filters">
+      <div className="filters shift-filters">
+        <button type="button" className={shift ? 'on' : ''} aria-pressed={shift} data-test="now-shift"
+          onClick={() => actions.showShift(shift ? undefined : 0)}>{T.shiftDesk.tab}</button>
+        {shift && <button type="button" onClick={() => actions.showShift()}>{T.shiftDesk.jobs} · {rows.length}</button>}
+        {v && !shift && <>
         <button type="button" className={!dept ? 'on' : ''} data-dept="all" aria-pressed={!dept} onClick={() => setDept(undefined)}>
           {w.all} · {rows.length}
         </button>
         {groups.filter(g => g.rows.length || g.id === dept).map(g =>
           <button key={g.id} type="button" className={dept === g.id ? 'on' : ''} data-dept={g.id}
             aria-pressed={dept === g.id} onClick={() => setDept(g.id)}>{w.depts[g.id]} · {g.rows.length}</button>)}
-      </div>}
+        </>}
+      </div>
       <div className="now-body" ref={body}>
+        {shift ? (v?.shift ? <ShiftDesk v={v.shift} hud={hud} actions={actions}/> : <div>{T.app.loading}</div>) : <>
         {!v && <div className="muted">{T.app.loading}</div>}
         {v && !rows.length && <div className="muted empty">{w.empty}</div>}
         {!!rows.length && dept && !rows.some(r => r.dept === dept) && <div className="muted empty">{w.noWork}</div>}
@@ -169,6 +177,7 @@ export function Now({ hud, actions }: { hud: Hud; actions: Actions }) {
             </ul>
           </section>
         ))}
+        </>}
       </div>
       {hud.morning.day !== undefined && !hud.morning.open &&
         <button type="button" className="back-meeting" data-test="now-morning" onClick={() => {

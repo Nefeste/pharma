@@ -5,16 +5,16 @@
 // поток расчёта без истины (src/sim/dossier.ts); здесь — слова и щелчок.
 import { roomLabel } from '../app/build';
 import { assetClass } from './assets';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { PARAM_SCALE } from '../content/types';
 import { momentOf, type Ymd } from '../engine/core/calendar';
 import type { Thing } from '../sim/views';
 import { dayText, named, num, pctText, qtyText, T, whenText } from '../i18n';
-import type { DispRow, DossierView, LotQty, PackDossier, StageRow, Who } from '../sim/dossier';
+import type { DispRow, DossierView, LotQty, PackDossier, StageParam, StageRow, Who } from '../sim/dossier';
 import { db, docText } from './db';
 import { WhoList } from './Journal';
 import { priceLine } from './price';
 import { type Actions, holds, type Hud } from './store';
-import { paramNum, paramText } from './units';
 
 /** Единица маршрута (Б7г): «Роторный таблеточный пресс, инв. № 00000114». */
 const unitName = (u: { type: string; inv?: number }) => {
@@ -144,11 +144,44 @@ function Disp({ v, start, actions }: { v: DossierView; start: Ymd; actions: Acti
   );
 }
 
+function StageMeter({ p }: { p: StageParam }) {
+  const w = T.shiftDesk;
+  const [lo, hi] = p.range;
+  const { target, value, sp, unit } = p;
+  const low = Math.min(lo, target, sp ?? lo, value ?? lo);
+  const high = Math.max(hi, target, sp ?? hi, value ?? hi);
+  const pos = (x: number) => low === high ? 50 : 6 + 88 * (x - low) / (high - low);
+  const outside = value !== undefined && (value < lo || value > hi);
+  // Достаточно знаков, чтобы соседние деления движка не слились на границе.
+  const scale = PARAM_SCALE[unit];
+  const number = (x: number) => num(x / scale, x % scale === 0 ? 0 : scale === 10 ? 1 : scale === 1000 ? 3 : 2);
+  const text = (x: number) => number(x) + ' ' + T.units[unit];
+  const range = number(lo) + '–' + text(hi);
+  const name = T.ref.params[p.id] ?? p.id;
+  return <div className="stage-meter" data-test="stage-meter">
+    <span data-test="dossier-param" data-param={p.id}>
+      {value === undefined ? T.regimes.target(name, text(target), range) : T.regimes.value(name, text(value), text(target), range)}
+      {sp !== undefined && ' · ' + T.regimes.sp(text(sp))}
+    </span>
+    <div className="stage-track" aria-hidden="true">
+      <i style={{ left: pos(lo) + '%', width: pos(hi) - pos(lo) + '%' }} />
+      <b style={{ left: pos(target) + '%' }}>│</b>
+      {sp !== undefined && <b className="setting" style={{ left: pos(sp) + '%' }}>▼</b>}
+      {value !== undefined && <b className={outside ? 'warn' : ''} style={{ left: pos(value) + '%' }}>●</b>}
+    </div>
+    <div className="stage-key">
+      <span>│ {w.goal}</span>{sp !== undefined && <span>▼ {w.setting}</span>}
+      {value === undefined ? <span>{w.noMeasure}</span> :
+        <strong className={outside ? 'warn' : ''}>● {w.reading} · {outside ? w.outside : w.inside}</strong>}
+    </div>
+  </div>;
+}
+
 /** Стадия досье; `first` — отвешивание: оно ничего не загружает, его итог — отвешенная масса, строки — в «Отвешено». */
 function Stage({ st, first, start, actions, batch, mine }: { st: StageRow; first: boolean; start: Ymd; actions: Actions; batch: string; mine: boolean }) {
   const yieldPct = st.out !== undefined && st.in > 0 ? pctText(Math.round((st.out * 10000) / st.in), 1) : undefined;
   return (
-    <li className={`dstage s-${st.state}`} data-test="dossier-stage" data-stage={st.stage} data-state={st.state}>
+    <li className={`dstage s-${st.state}`} tabIndex={-1} data-test="dossier-stage" data-stage={st.stage} data-state={st.state}>
       <div>
         <b>{stageName(st.stage)}</b> <span className="muted">· {T.dossier.stageState[st.state]}</span>
         {st.from !== undefined ? <span className="muted"> · {st.to !== undefined ? T.dossier.packWhen(whenText(start, st.from), whenText(start, st.to)) : whenText(start, st.from)}</span> : null}
@@ -215,12 +248,8 @@ function Stage({ st, first, start, actions, batch, mine }: { st: StageRow; first
       {st.params.length > 0 ? (
         <ul className="why">
           {st.params.map(p => (
-            <li key={p.id} className={p.dev !== undefined ? 'bad' : ''} data-test="dossier-param" data-param={p.id}>
-              {p.value === undefined
-                ? T.regimes.target(T.ref.params[p.id] ?? p.id, paramText(p.unit, p.target), `${paramNum(p.unit, p.range[0])}–${paramText(p.unit, p.range[1])}`)
-                : T.regimes.value(T.ref.params[p.id] ?? p.id, paramText(p.unit, p.value), paramText(p.unit, p.target), `${paramNum(p.unit, p.range[0])}–${paramText(p.unit, p.range[1])}`)}
-              {p.sp !== undefined ? ` · ${T.regimes.sp(paramText(p.unit, p.sp))}` : null}
-              {st.state === 'done' && p.value === undefined ? ` · ${T.regimes.noFact}` : null}
+            <li key={p.id} className={p.dev !== undefined ? 'bad' : ''}>
+              <StageMeter p={p} />
               {p.dev !== undefined ? (
                 <>
                   {' · '}
@@ -405,6 +434,14 @@ function Decisions({ v, start, actions }: { v: DossierView; start: Ymd; actions:
 }
 
 export function Dossier({ hud, actions }: { hud: Hud; actions: Actions }) {
+  const title = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    title.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
   const v = hud.dossier.view;
   const start = hud.start;
   const head = (k: string, val: ReactNode) => (
@@ -416,7 +453,7 @@ export function Dossier({ hud, actions }: { hud: Hud; actions: Actions }) {
   return (
     <div className="dossier panel" id="dossier" role="dialog" aria-labelledby="dossier-title" data-test="dossier" data-batch={hud.dossier.batch}>
       <div className="phead">
-        <b id="dossier-title">{v?.code ? T.dossier.title(v.code) : T.dossier.button}</b>
+        <b id="dossier-title" tabIndex={-1} ref={title}>{v?.code ? T.dossier.title(v.code) : T.dossier.button}</b>
         <span className="muted">{T.dossier.question}</span>
         <button type="button" className="close" onClick={() => actions.closeDossier()} title={T.card.closeHint}>
           ✕
@@ -459,6 +496,15 @@ export function Dossier({ hud, actions }: { hud: Hud; actions: Actions }) {
             {v.issued !== undefined ? head(T.dossier.issued, whenText(start, v.issued)) : null}
             {v.produced !== undefined ? head(T.dossier.produced, <span title={T.dossier.producedHint}>{dayText(momentOf(start, v.produced).day)}</span>) : null}
           </dl>
+          {!!v.stages?.length && <nav className="stage-jump" aria-label={T.shiftDesk.route}>
+            {v.stages.map((st, i) => <button type="button" data-test="stage-jump" key={st.stage}
+              aria-current={st.state === 'now' ? 'step' : undefined}
+              onClick={e => {
+                const row = e.currentTarget.closest('.dossier')?.querySelectorAll<HTMLElement>('.dstage')[i];
+                row?.focus({ preventScroll: true });
+                row?.scrollIntoView({ block: 'start' });
+              }}>{stageName(st.stage)} · {T.dossier.stageState[st.state]}</button>)}
+          </nav>}
           <Disp v={v} start={start} actions={actions} />
           <div className="dsec">
             <div className="msec">{T.dossier.stages}</div>

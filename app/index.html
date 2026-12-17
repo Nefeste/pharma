@@ -657,6 +657,28 @@
     .idebrief { border-top: 1px solid var(--line); margin-top: var(--sp-3); padding-top: var(--sp-1); }
     /* «Сейчас» (Б1б): строки работ — что и кто, сколько прошло и по норме, «Смотреть» */
     .stock.nowp { width: min(562px, calc(100% - 80px)); min-width: 0; max-height: calc(100% - var(--top-h) - 24px); padding: 0; gap: 0; overflow: hidden; }
+    .stock.nowp.shift-open { width: min(748px, calc(100% - 80px)); }
+    .shift-desk { display: grid; gap: var(--sp-3); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+    .shift-desk section { min-width: 0; border-radius: var(--r-m); background: var(--wash); padding: var(--sp-3) var(--sp-5); }
+    .shift-cap, .shift-machine { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); }
+    .shift-cap > span, .shift-desk small, .shift-bars span { color: var(--muted); }
+    .shift-desk .filters { padding: 0; }
+    .shift-figures { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: var(--sp-3); margin: var(--sp-3) 0; }
+    .shift-figures > div { display: grid; padding: var(--sp-4); background: var(--accent-wash-1); border-radius: var(--r-m); }
+    .shift-figures strong { font-size: var(--fs-figure); color: var(--accent-hover); }
+    .shift-figures .behind strong { color: var(--warn); }
+    .shift-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(52px,1fr); gap: var(--sp-1); overflow-x: auto; padding-top: var(--sp-2); }
+    .shift-bars > div { text-align: center; display: grid; gap: var(--sp-1); padding: var(--sp-1); }
+    .shift-bars .current { background: var(--accent-wash-1); box-shadow: inset 0 -2px var(--accent); }
+    .shift-column { position: relative; height: 40px; margin: var(--sp-2) 0 0; background: var(--wash); }
+    .shift-column i { position: absolute; inset: auto 18% 0; background: var(--accent); }
+    .shift-column em { position: absolute; inset-inline: 4%; border-top: 2px dashed var(--text); }
+    .shift-desk .shift-loss { border-left: 3px solid var(--warn); }
+    .shift-desk .shift-machine { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; width: 100%; padding: var(--sp-3) 0; text-align: left; white-space: normal; }
+    .shift-desk .shift-machine:hover { background: var(--accent-wash-1); }
+    .shift-desk .shift-machine span:nth-child(3) { flex-basis: 100%; }
+    .shift-desk summary { cursor: pointer; color: var(--accent-hover); }
+    .shift-equipment .shift-cap { margin-bottom: var(--sp-3); }
     .nsec .msec { margin: 0 0 var(--sp-4); color: var(--muted); border: none; padding: 0; }
     .nsec + .nsec { margin-top: var(--sp-7); }
     ul.nlist { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-4); }
@@ -727,6 +749,16 @@
     .modes .filters { flex-wrap: wrap; }
     .dossier .dtab .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .dossier .dstages { margin: 0; padding-left: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-3); }
+    .dossier .stage-jump, .stage-key { display: flex; flex-wrap: wrap; gap: var(--sp-3); font-size: var(--fs-small); }
+    .dossier .stage-jump button { font-size: var(--fs-small); white-space: normal; }
+    .dossier .stage-jump [aria-current] { border-color: var(--accent); }
+    .dossier .dstage { scroll-margin-top: 64px; }
+    .dossier .dstage:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .stage-meter { padding-block: var(--sp-3); font-variant-numeric: tabular-nums; }
+    .stage-track { position: relative; height: 10px; background: var(--wash); margin: var(--sp-7) 0 var(--sp-4); }
+    .stage-track i { position: absolute; height: 100%; min-width: 1px; box-sizing: border-box; background: var(--accent-wash-1); border: 1px solid var(--accent); }
+    .stage-track b { position: absolute; top: 50%; transform: translate(-50%, -50%); line-height: 1; }
+    .stage-track b.setting { top: -8px; font-size: var(--fs-small); }
     .dossier .dstage.s-plan { opacity: 0.75; }
     .inv > .phead, .ref > .phead, .kpi > .phead { position: sticky; top: -8px; z-index: 1; margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-6)) 0; padding: var(--sp-4) var(--sp-6) var(--sp-2); background: var(--window); border-bottom: 1px solid var(--line); }
     /* окно «Показатели» (Б5ж) — большое, как справочник: строка руководителя и плитки его показателей; столбики 12 месяцев

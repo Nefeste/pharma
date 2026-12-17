@@ -5,6 +5,7 @@
 | Что | Где | Что ловит |
 |---|---|---|
 | [Первая неделя директора](reports/2026-12-first-week.md) | `tools/test/first-week.test.ts`, `tools/bench/first-week.ts`, `e2e -- --only c1-week` со снимком | приоритет пробы, распоряжение по серии и возврат к решению, цели и хроника, сравнение правки расписания с прогоном |
+| [Смена упаковки](reports/2026-12-shift-overview.md) | `tools/test/shift-overview.test.ts`, `npm run e2e -- --only overview` | автопауза до закрытия часа, доска и темп, склад под заказ, машина, досье и возврат |
 | [Решения на планёрке](reports/2026-12-decision-trail.md) | `tools/test/trail.test.ts`, `npm run e2e -- --only trail` с `C1_SAVE` | удержание, повторное решение, делегирование, цель, очередь проб и переход к исполнению |
 | [Исполнение плана](reports/2026-12-plan-execution.md) | `tools/test/execution.test.ts`, `npm run e2e -- --only execution` | выбор прогноза, граница срока, прерывание, разбор отгрузок и стадий, загрузка, оба языка |
 | [Сравнение планов директора](reports/2026-12-recovery-options.md) | `tools/test/recovery-options.test.ts`, `npm run e2e -- --only options` | обучение, перевод, сверхурочные, общий запас запчастей, три варианта после загрузки, выбор одного |

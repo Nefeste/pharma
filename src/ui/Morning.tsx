@@ -759,9 +759,14 @@ export function Morning({ v, day, start, plant, pause, actions, hud, scenario }:
                       if (!l.oee || l.key === undefined) return <li key={l.line}>{T.morning.noJob(name)}</li>;
                       const key = lineMachine(plant, l.line, l.key);
                       return (
-                        <li key={l.line} className="go" {...press(go(key.thing))}>
-                          {T.morning.oeeRow(name, pctText(Math.min(l.oee.oee, 10000)), pctText(l.oee.a), part(l.oee.p), part(l.oee.q))}
-                          {l.loss ? <div className="muted">{lineLossText(plant, l)}</div> : null}
+                        <li key={l.line}>
+                          <button type="button" className="link" data-test="morning-shift" onClick={() => actions.showShift(l.line)}>
+                            {T.shiftDesk.tab} · {name}
+                          </button>
+                          <div className="go" {...press(go(key.thing))}>
+                            {T.morning.oeeRow(name, pctText(Math.min(l.oee.oee, 10000)), pctText(l.oee.a), part(l.oee.p), part(l.oee.q))}
+                            {l.loss ? <div className="muted">{lineLossText(plant, l)}</div> : null}
+                          </div>
                         </li>
                       );
                     })}

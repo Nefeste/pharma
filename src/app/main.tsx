@@ -119,6 +119,7 @@ const actions: Actions = {
   setCashPage: later('setCashPage'),
   toggleLab: later('toggleLab'),
   toggleNow: later('toggleNow'),
+  showShift: later('showShift'),
   toggleJournal: later('toggleJournal'),
   openJournal: later('openJournal'),
   setJournal: later('setJournal'),

@@ -1407,6 +1407,18 @@ export const en: Strings = {
     stock: 'At failure', orders: 'Orders for this SKU', spare: 'Waited for a spare', closed: 'Job completed',
     recent: 'Stop outcomes', noHour: 'No full hour', met: 'Shift target met', short: 'Packs short',
   },
+  shiftWeek: {
+    compare: 'Compare shifts', title: 'Last seven days', month: 'By month', closed: 'Good packs by completed shift',
+    key: 'Actual / target · dashed', reference: 'Compare with', diff: 'Difference', points: 'pp', rate: 'Packs per hour',
+    target: 'Target attainment', staffed: 'In place', coverage: 'Staffing coverage', effort: 'Present / needed, person-hours',
+    basis: 'Targets are set at shift start. Extra work can take attainment above 100%. Hourly output covers the full shift. Staffing measures time present over time required during packaging, including waits.',
+    empty: 'No completed shifts in the past week.', single: 'Complete one more shift to compare.',
+    rft: 'Right first time · plant', releases: 'Without deviations / released', clean: 'No deviations', dev: 'Deviation recorded',
+    oee: 'Daily line OEE', today: 'Today · in progress', missing: 'No releases', hours: 'Hourly output',
+    people: 'Packaging staff now', need: 'Needed', on: 'On shift', trained: 'Qualified', free: 'Available',
+    ready: 'Available', walking: 'On the way', until: 'Qualified through', lack: 'Missing qualification', late: 'Shift ending soon', overtime: 'Overtime',
+    roles: 'Expand a role to check assignments and qualifications. A substitute may qualify for several roles.',
+  },
   shiftDesk: {
     tab: 'Shift', jobs: 'Work', question: 'Is packaging on track?', empty: 'No packaging lines at this plant.',
     live: 'Current shift', closed: 'Last completed shift', none: 'No shift board yet',

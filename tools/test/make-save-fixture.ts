@@ -90,6 +90,15 @@ import { pendingOf } from '../../src/engine/shifts';
 import { SCHEMA } from '../../src/engine/types';
 import { calOf } from '../../src/engine/workdays';
 
+// Схема 60 — смена с измеренным составом у машин.
+if ((SCHEMA as number) === 60) {
+  const s = newPlant(db, { scenario: 'scn.c1' });
+  for (let i = 0; i < 7 * 24 && !s.shiftTasks.some(t => t.crew?.need); i++) apply(db, s, { kind: 'advance', seconds: HOUR });
+  if (!s.shiftTasks.some(t => t.crew?.need)) throw new Error('Нет наблюдения у линии');
+  writeFileSync(new URL(`./fixtures/save-v${SCHEMA}.json`, import.meta.url), `${toSave(s)}\n`);
+  process.exit(0);
+}
+
 // Схема 59 — утверждение на паузе, до исполнения переноса.
 if ((SCHEMA as number) === 59) {
   const s = newPlant(db, { scenario: 'scn.c1' });

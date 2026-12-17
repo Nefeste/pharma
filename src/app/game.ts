@@ -497,6 +497,9 @@ export class Game {
       } else if (d.view === 'mrp') {
         const g = this.store.get().gantt;
         if (g.open && g.tab === 'mrp') this.store.set({ gantt: { ...g, mrp: d } });
+      } else if (d.view === 'shiftWeek') {
+        const k = this.store.get().kpi;
+        if (k.open && k.week === d.line) this.store.set({ kpi: { ...k, report: d } });
       } else if (d.view === 'kpi') {
         // окно «Показатели» (Б5ж): вид прежней вкладки или месяца, отправленный до нового запроса, не показываем
         const k = this.store.get().kpi;
@@ -1420,13 +1423,13 @@ export class Game {
         this.sendViews();
       } else this.actions.openKpi();
     },
-    openKpi: month => {
+    openKpi: (month, week) => {
       // окно «Показатели» (Б5ж) — большое, как справочник; открыли впервые — вкладка взятого места
       const k = this.store.get().kpi;
       const held = this.store.get().top?.seats?.[0];
       const tab = !k.view && held ? held : k.tab;
       const keep = k.view?.tab === tab && (k.view.month.closed ? k.view.month.from : undefined) === month;
-      this.store.set({ kpi: { open: true, tab, ...(k.why ? { why: k.why } : {}), ...(month !== undefined ? { month } : {}), ...(keep ? { view: k.view } : {}) }, ...this.rightClosed(), inv: { open: false }, ref: { ...this.store.get().ref, open: false }, ...this.policiesClosed(), ...this.sopClosed(), ...this.portfolioClosed(), ...(this.store.get().gantt.open ? this.ganttClosed() : {}) });
+      this.store.set({ kpi: { open: true, tab, ...(week !== undefined ? { week } : {}), ...(k.why ? { why: k.why } : {}), ...(month !== undefined ? { month } : {}), ...(keep ? { view: k.view } : {}) }, ...this.rightClosed(), inv: { open: false }, ref: { ...this.store.get().ref, open: false }, ...this.policiesClosed(), ...this.sopClosed(), ...this.portfolioClosed(), ...(this.store.get().gantt.open ? this.ganttClosed() : {}) });
       this.sendViews();
     },
     setKpiTab: tab => {
@@ -2257,7 +2260,8 @@ export class Game {
     // «Найти» (Б13, шаг 4): пока окно открыто и в поле есть текст; названия типов помещений — на языке окна
     if (h.find.open && h.find.text.trim()) list.push({ id: 'find', view: 'find', text: h.find.text, rooms: T.roomTypes as Record<string, string> });
     if (h.po.open) list.push({ id: 'po', view: 'po', ...(h.po.supplier ? { supplier: h.po.supplier } : {}), lines: h.po.lines.map(l => ({ material: l.material, qty: l.qty })) });
-    if (h.kpi.open) list.push({ id: 'kpi', view: 'kpi', tab: h.kpi.tab, ...(h.kpi.why ? { why: h.kpi.why } : {}), ...(h.kpi.month !== undefined ? { month: h.kpi.month } : {}) });
+    if (h.kpi.open && h.kpi.week !== undefined) list.push({ id: 'shiftWeek', view: 'shiftWeek', line: h.kpi.week });
+    else if (h.kpi.open) list.push({ id: 'kpi', view: 'kpi', tab: h.kpi.tab, ...(h.kpi.why ? { why: h.kpi.why } : {}), ...(h.kpi.month !== undefined ? { month: h.kpi.month } : {}) });
     if (h.policies.open) list.push({ id: 'policies', view: 'policies' });
     if (h.portfolio.open) list.push({ id: 'portfolio', view: 'portfolio' });
     if (h.sop.open) list.push({ id: 'sop', view: 'sop', ...(h.sop.draft ? { draft: Object.fromEntries(Object.entries(h.sop.draft).map(([p, xs]) => [p, [...xs]])) } : {}) });

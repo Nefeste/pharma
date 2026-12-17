@@ -519,6 +519,8 @@ export interface LineMachine {
 
 /** Упаковочная линия (docs/specs/2026-10-engine.md, 1г): формат, очистка, серия на линии, машины, паллета ГП, время потока. */
 export interface Line {
+  /** Отказы этой серии до возобновления выхода. Ссылки по ключу, журнал может пополняться задним числом. */
+  stops?: StopKey[];
   id: string;
   /** формат, на который налажена; нет — не налажена */
   format?: string;
@@ -1527,8 +1529,22 @@ export interface ShiftTask {
   hours?: number[];
 }
 
+export interface StopKey { machine: string; part: string; at: number }
+
+export interface StopRecord {
+  orders: { id: string; short: boolean }[];
+  stopped?: number;
+  resumed?: number;
+  repaired?: number;
+  started?: number;
+  spare?: true;
+  choice?: { at: number; kind: 'keep' | 'priority' | 'plan'; name?: string };
+}
+
 /** Запись журнала оборудования (GMP ЕАЭС, ч. I, п. 4.31): отказ, ремонт после отказа, замена по плану. */
 export interface MaintEntry {
+  /** Только у отказа машины линии. У старых записей нет исходного снимка. */
+  stop?: StopRecord;
   t: number;
   machine: string;
   part: string;
@@ -2494,7 +2510,8 @@ export interface RecoveryPlan {
 
 /** Команда — единственный способ изменить состояние (docs/02-architecture.md, §7). */
 export type Command =
-  | { kind: 'recoverPlan'; plan: RecoveryPlan; name?: string; prediction?: import('./plan/execution').Prediction }
+  | { kind: 'stopChoice'; stop: StopKey; choice: 'keep' | 'priority' }
+  | { kind: 'recoverPlan'; stop?: StopKey; plan: RecoveryPlan; name?: string; prediction?: import('./plan/execution').Prediction }
   | SelfInspectionCommand
   /** течение времени */
   | { kind: 'advance'; seconds: number }
@@ -2948,7 +2965,8 @@ export type Notice =
   /** старт игрока в следующем сценарии кампании (Б9, шаг 4) */
   | { kind: 'scenarioStart'; scenario: Id }
   /** отказ узла машины; узел починили или заменили по плану */
-  | { kind: 'failure'; machine: string; part: string }
+  | { kind: 'failure'; machine: string; part: string; at?: number }
+  | { kind: 'lineFlow'; machine: string; at: number; resumed: boolean }
   /**
    * тревоги часа (Б2а, alerts.ts): фура поставщика ждёт разгрузки дольше 2 часов; новому заказу покупателя не хватит ГП;
    * материал не пришёл к серии из расписания (`pack` — к её упаковке); номер серии — для слов извещения

@@ -197,6 +197,7 @@ export function machineThing(plant: Plant, id: string): Thing | undefined {
  */
 export function goOf(plant: Plant, n: Notice): Go | undefined {
   switch (n.kind) {
+    case 'lineFlow':
     case 'failure': {
       const thing = machineThing(plant, n.machine);
       return thing ? { thing } : undefined;

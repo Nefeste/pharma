@@ -26,6 +26,7 @@ import { shiftEnd } from './staff';
 import { containersByLot, emptyLot, nextId, slotFree, stockChanged } from './stock';
 import { roomDown } from './site/down';
 import { addTask, dropTask } from './tasks';
+import { observeStops } from './stops';
 import type { Batch, Container, Line, LineMachine, MachineTimes, Notice, PackJob, Part, PlantState, Task, Unit } from './types';
 import { PRIO, WMS } from './wms';
 
@@ -399,6 +400,24 @@ function solve(db: ContentDb, s: PlantState, line: Line) {
   });
 }
 
+// Повторяем направления ограничений solve с уже известными скоростями.
+// Заполненность проверяется на границе отрезка, где эти скорости назначены.
+export type LineWait = { kind: 'crew' | 'end' | 'space' } | { kind: 'feed' | 'blocked'; k: number };
+export function lineWaits(db: ContentDb, s: PlantState, line: Line): (LineWait | undefined)[] {
+  const job = line.batch && s.batches[line.batch]?.pack;
+  const m = line.machines;
+  if (!job || job.state !== 'running' || !m.some(x => x.state === 'wait')) return [];
+  const g = geo(db, s, line, job);
+  return m.map((x, k): LineWait | undefined => {
+    if (x.state !== 'wait') return;
+    if (!crewHere(s, line, db.machines[x.type].crew.role)) return { kind: 'crew' };
+    if (!k && x.pos >= job.tablets * SIXTY) return { kind: 'end' };
+    if (k && m[k - 1].rate === 0 && m[k - 1].pos <= x.pos) return { kind: 'feed', k: k - 1 };
+    if (k === m.length - 1) return { kind: 'space' };
+    if (!m[k + 1].rate && x.pos - m[k + 1].pos >= g.cap[k]) return { kind: 'blocked', k: k + 1 };
+  });
+}
+
 /** Через сколько секунд следующая граница отрезка: накопитель, балк, места для ящиков, микроостановка, отметка. */
 function nextBoundary(db: ContentDb, s: PlantState, line: Line): number | undefined {
   const b = line.batch ? s.batches[line.batch] : undefined;
@@ -522,6 +541,7 @@ export function lineUpdate(db: ContentDb, s: PlantState, line: Line, notices: No
     finish(db, s, line, g, b!, notices);
   }
   solve(db, s, line);
+  if (line.stops) observeStops(s, line, lineWaits(db, s, line), notices);
   line.v++;
   const dt = nextBoundary(db, s, line);
   if (dt !== undefined) schedule(s.agenda, s.t + dt, { kind: 'line', id: line.id, v: line.v });

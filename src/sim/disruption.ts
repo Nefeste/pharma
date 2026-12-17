@@ -4,7 +4,8 @@ import { momentOf } from '../engine/core/calendar';
 import { awayOn } from '../engine/leave';
 import { orderRisks } from '../engine/market';
 import type { Forecast } from '../engine/plan/schedule';
-import type { Notice, PlantState } from '../engine/types';
+import { activeStop } from '../engine/stops';
+import type { Notice, PlantState, StopKey } from '../engine/types';
 import { WMS } from '../engine/wms';
 
 export type Disruption = Extract<Notice, { kind: 'leaveStart' | 'left' | 'poLate' | 'materialLate' | 'failure' | 'orderRisk' }>;
@@ -21,13 +22,17 @@ export function disruptionOf(db: ContentDb, s: PlantState, plan: Forecast, { id,
   const skus = new Set<string>();
   let active = false;
   let line = false;
+  let stop: StopKey | undefined;
   switch (n.kind) {
     case 'failure': {
       const part = Object.values(s.parts).find(p => p.machine === n.machine && p.type === n.part);
-      active = part?.state === 'failed' && part.failed !== undefined && part.failed <= at;
+      active = part?.state === 'failed' && part.failed !== undefined && (n.at === undefined ? part.failed <= at : part.failed === n.at);
       if (!active || !part) break;
       if (part.line) {
         line = true;
+        const key = { machine: n.machine, part: n.part, at: part.failed! };
+        const live = activeStop(s, key);
+        if (live && !live.stop.choice) stop = key;
         const current = s.lines[part.line]?.batch;
         if (current) related.add(current);
       } else {
@@ -85,5 +90,5 @@ export function disruptionOf(db: ContentDb, s: PlantState, plan: Forecast, { id,
       break;
     }
   }
-  return { id, active, line, related: [...related], materials: [...materials], skus: [...skus] };
+  return { id, active, line, ...(stop ? { stop } : {}), related: [...related], materials: [...materials], skus: [...skus] };
 }

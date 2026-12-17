@@ -74,7 +74,7 @@ export function decisionTrail(db: ContentDb, s: PlantState) {
   const samples = priority(db, s, since);
   const e = s.planning.executions?.[0];
   const plan = e && (!e.closed || e.closed.at >= since) ? {
-    at: e.plan.at, name: e.name, until: e.until, fee: e.fee,
+    at: e.plan.at, name: e.name, until: e.until, fee: e.fee, ...(e.stop ? { stop: e.stop } : {}),
     closed: e.closed && { at: e.closed.at, released: e.closed.released,
       onTime: e.closed.orders.filter(o => o === 'shipped').length, orders: e.orders.length },
   } : undefined;

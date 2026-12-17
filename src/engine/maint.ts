@@ -15,6 +15,7 @@ import { note, noteCmd } from './journal';
 import { planOf } from './plant';
 import { numOf, pairOf, POL } from './policies';
 import { expo, roll } from './random';
+import { startStop, stopAt } from './stops';
 import { nextId } from './stock';
 import { etaOf } from './supply';
 import { addTask } from './tasks';
@@ -124,8 +125,8 @@ export function failPart(db: ContentDb, s: PlantState, pt: Part, notices: Notice
   pt.budget = 0;
   pt.failed = s.t;
   pt.v++;
-  s.maintLog.push({ t: s.t, machine: pt.machine, part: pt.type, what: 'failure', wear: wearAt(partType(db, pt), pt.done), ...(batch ? { batch } : {}) });
-  notices.push({ kind: 'failure', machine: pt.machine, part: pt.type });
+  s.maintLog.push({ t: s.t, machine: pt.machine, part: pt.type, what: 'failure', ...(pt.line && batch ? { stop: startStop(db, s, pt, batch) } : {}), wear: wearAt(partType(db, pt), pt.done), ...(batch ? { batch } : {}) });
+  notices.push({ kind: 'failure', machine: pt.machine, part: pt.type, ...(pt.line ? { at: s.t } : {}) });
 }
 
 /** Вещь предложения главного механика (Б5б): замена узла по наработке. */
@@ -261,6 +262,14 @@ export function maintDone(db: ContentDb, s: PlantState, t: Task, notices: Notice
   // когда слесарь взял работу и ждал ли ремонт запчасть (Б5ж) — время внепланового и планового обслуживания
   const from = t.times?.[0];
   s.maintLog.push({ t: s.t, machine: pt.machine, part: pt.type, what: t.planned ? 'replace' : 'repair', wear: wearAt(ty, pt.done), people: [...t.people], ...(from !== undefined ? { from } : {}), ...(pt.nospare ? { spare: true as const } : {}) });
+  if (pt.line && !t.planned && pt.failed !== undefined) {
+    const stop = stopAt(s, { machine: pt.machine, part: pt.type, at: pt.failed })?.stop;
+    if (stop) {
+      stop.repaired = s.t;
+      if (from !== undefined) stop.started = from;
+      if (pt.nospare) stop.spare = true;
+    }
+  }
   delete pt.nospare;
   pt.done = 0;
   pt.budget = partBudget(db, s, pt.id, pt.machine);

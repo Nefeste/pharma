@@ -15,7 +15,7 @@ import type { Cue, Layer as SoundLayer } from '../app/sound';
 import type { Dept, HeadId, Id, OvertimeMode, Plant, SeatId } from '../content/types';
 import { DAY, type Ymd } from '../engine/core/calendar';
 import { PLAN_DAYS } from '../engine/types';
-import type { Command, DeptMode, ForkOpt, Head, PolicyValue, RecoveryPlan, Via } from '../engine/types';
+import type { Command, StopKey, DeptMode, ForkOpt, Head, PolicyValue, RecoveryPlan, Via } from '../engine/types';
 import type { PlanImpact, RunSum } from '../engine/plan/run';
 import type { Change, RouteChange } from '../engine/plan/schedule';
 import type { Lang } from '../i18n';
@@ -158,7 +158,7 @@ export interface Hud {
     savedPlans?: SavedRecovery[];
     reviewExecution?: boolean;
     recoverBatch?: string;
-    source?: { signal: Signal; row: { text: string; go?: Go }; existing: boolean };
+    source?: { stop?: StopKey; signal: Signal; row: { text: string; go?: Go }; existing: boolean };
     /** вид вкладки «Материалы» (Б6д): потребность в материалах — свой вид, дорогой, не чаще раза в секунду */
     mrp?: MrpView;
     /** «прогноз против факта» (Б6в): позиция или продукт; нет — первый продукт плана */
@@ -577,7 +577,8 @@ export interface Actions {
   /** задания на серию (Б6а): вкладка окна расписания, отбор списка, «Отменить» в черновике, отмена из карточки */
   ganttTab(tab?: Hud['gantt']['tab']): void;
   reviewExecution(): void;
-  recoverNotice(id: number): void;
+  stopChoice(stop: StopKey, choice: 'keep' | 'priority'): void;
+  recoverNotice(id: number | StopKey): void;
   recoverBatch(batch: string): void;
   recoverDraft(): void;
   combineRecovery(blank?: boolean): void;

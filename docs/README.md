@@ -70,6 +70,7 @@
     [составной план восстановления](reports/2026-12-combined-recovery.md),
     [сравнение планов директора](reports/2026-12-recovery-options.md) и
     [разбор исполнения](reports/2026-12-plan-execution.md).
+    [Отказ, решение директора и итог остановки](reports/2026-12-line-stops.md).
     [Смена упаковки и переход к стадии](reports/2026-12-shift-overview.md).
     [Решения на планёрке первой недели](reports/2026-12-decision-trail.md).
 

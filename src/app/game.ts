@@ -214,12 +214,12 @@ export class Game {
   private noticeId = 0;
 
   // Время события фиксируем сразу, слова обновляем только при смене словаря.
-  private pushNotice(format: () => string, stop = false, go?: Go, sound?: Cue, event?: Disruption) {
+  private pushNotice(format: () => string, stop = false, go?: Go, sound?: Cue, event?: Disruption, at = this.t) {
     let lang = T;
     let text = format();
     const id = ++this.noticeId;
     this.notices.unshift({
-      id, t: this.t, ...(event ? { signal: { id, at: this.t, event } } : {}),
+      id, t: at, ...(event ? { signal: { id, at, event } } : {}),
       get text() {
         if (lang !== T) {
           lang = T;
@@ -726,6 +726,7 @@ export class Game {
       : n.kind === 'shipped' ? T.notices.shipped
       : n.kind === 'lateOrder' ? T.notices.lateOrder
       : n.kind === 'cashLow' ? T.notices.cashLow
+      : n.kind === 'lineFlow' ? (n.resumed ? T.stops.flow : T.stops.halt) + ' · ' + this.machineNames(n.machine, '')[0]
       : n.kind === 'failure' ? T.notices.failure(...this.machineNames(n.machine, n.part))
       : n.kind === 'repaired' ? T.notices.repaired
       : n.kind === 'truckWait' ? T.notices.truckWait(named(this.db.suppliers[n.supplier]?.name, n.supplier))
@@ -784,7 +785,7 @@ export class Game {
       : T.notices.refused;
     // щелчок ведёт на место: к машине, к фуре, в окно или на доску расследования
     const go = goOf(this.layout.plan.plant, n);
-    this.pushNotice(format, stop, go, cue, isDisruption(n) ? n : undefined);
+    this.pushNotice(format, stop, go, cue, isDisruption(n) ? n : undefined, n.kind === 'lineFlow' || n.kind === 'failure' ? n.at : undefined);
   }
 
   /** Письма, которых окно уже сказало «открыто» (Б9): команда `seen` — одна на письмо. */
@@ -1321,7 +1322,8 @@ export class Game {
         const key = JSON.stringify(h.gantt.combo);
         const name = h.gantt.savedPlans?.find(x => JSON.stringify(x.plan) === key)?.name;
         const prediction = this.client.revision === this.predictionRevision ? this.predictions.get(key) : undefined;
-        this.client.command({ kind: 'recoverPlan', plan: h.gantt.combo, name, prediction });
+        const stop = h.gantt.source?.stop;
+        this.client.command({ kind: 'recoverPlan', plan: h.gantt.combo, name, prediction, stop });
         this.actions.resetDraft();
         return;
       }
@@ -1470,8 +1472,19 @@ export class Game {
       this.store.set({ gantt: { ...this.store.get().gantt, tab: 'recovery', reviewExecution: true } });
       this.sendViews();
     },
+    stopChoice: (stop, choice) => {
+      if (!holds(this.store.get(), 'director')) return;
+      this.actions.setSpeed(0);
+      this.client.command({ kind: 'stopChoice', stop, choice });
+    },
     recoverNotice: id => {
-      const row = this.notices.find(n => n.id === id);
+      // После загрузки извещения могут исчезнуть. Идентичность отказа задаёт запись оборудования.
+      const names = this.machineNames.bind(this);
+      const row = typeof id === 'number' ? this.notices.find(n => n.id === id) : {
+        signal: { id: ++this.noticeId, at: id.at, event: { kind: 'failure' as const, ...id } },
+        get text() { return T.notices.failure(...names(id.machine, id.part)); },
+        go: goOf(this.layout.plan.plant, { kind: 'failure', ...id }),
+      };
       if (!row?.signal) return;
       this.actions.setSpeed(0);
       const g = this.store.get().gantt;
@@ -1536,11 +1549,14 @@ export class Game {
     combineRecovery: blank => {
       const h = this.store.get();
       const g = h.gantt;
+      const incident = g.view?.recovery?.incident;
+      const source = g.source && !g.source.existing && g.source.signal.id === incident?.id
+        ? { ...g.source, stop: incident.stop } : g.source;
       if (blank && g.open && g.tab === 'recovery' && holds(h, 'director') && !g.drag && !g.combo && !g.draft.length &&
           !g.drop.length && !g.urgent.length && !g.routes?.length && g.view?.now === h.t) {
         this.actions.setSpeed(0);
         this.actions.stopPlan();
-        this.store.set({ gantt: { ...g, combo: { at: h.t, shifts: [], fast: [] } }, plan: NO_RUN });
+        this.store.set({ gantt: { ...g, source, combo: { at: h.t, shifts: [], fast: [] } }, plan: NO_RUN });
         this.sendViews();
         return;
       }
@@ -1554,7 +1570,7 @@ export class Game {
       this.actions.setSpeed(0);
       this.actions.stopPlan();
       const combo = { at: h.t, shifts: [{ ...x.change, from: x.pick.approved }], fast: [] };
-      this.store.set({ gantt: { ...g, combo, draft: [] }, plan: NO_RUN });
+      this.store.set({ gantt: { ...g, source, combo, draft: [] }, plan: NO_RUN });
       this.sendViews();
     },
     editRecovery: combo => {

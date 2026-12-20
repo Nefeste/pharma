@@ -87,6 +87,7 @@ const actions: Actions = {
   urgent: later('urgent'),
   ganttTab: later('ganttTab'),
   reviewExecution: later('reviewExecution'),
+  roomChoice: later('roomChoice'),
   stopChoice: later('stopChoice'),
   recoverNotice: later('recoverNotice'),
   recoverBatch: later('recoverBatch'),

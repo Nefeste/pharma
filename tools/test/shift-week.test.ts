@@ -91,7 +91,8 @@ test('не хватает оператора для второй работы, �
   expect(week(short).crew[0]).toMatchObject({ need: 2, on: 1, qualified: 1, here: 0, free: 1 });
   apply(db, short, { kind: 'advance', seconds: 3 * HOUR });
   apply(db, s, { kind: 'advance', seconds: 9 * HOUR - 6000 });
-  expect(week(s).shifts.at(-1)).toMatchObject({ plan: 4595, fact: 15291, coverage: 9966 });
+  // В обеих ветках с 13:00 действует блокировка по среде. Бригада на месте остаётся в составе.
+  expect(week(s).shifts.at(-1)).toMatchObject({ plan: 4595, fact: 7083, coverage: 9966 });
   expect(week(short).shifts.at(-1)).toMatchObject({ plan: 4595, fact: 4595, coverage: 6735, attainment: 10000 });
 });
 

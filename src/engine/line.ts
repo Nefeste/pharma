@@ -406,6 +406,14 @@ function solve(db: ContentDb, s: PlantState, line: Line) {
     }
   });
   line.staffed = staffed;
+  // Не теряем отказы, микроостановки и отсутствие смены при общей блокировке.
+  if (line.environment && line.environment.restored === undefined) {
+    for (const mc of m) {
+      if (mc.state === 'run') mc.state = 'wait';
+      mc.rate = 0;
+    }
+    return;
+  }
   if (m[0].pos >= job.tablets * SIXTY) m[0].rate = 0;
   for (let i = 1; i < n; i++) if (m[i - 1].pos - m[i].pos <= 0) m[i].rate = Math.min(m[i].rate, m[i - 1].rate);
   if (m[n - 1].pos >= posForGood(g, (line.cases + placeable(plan, s, line, g)) * g.perCase)) m[n - 1].rate = 0;
@@ -418,7 +426,7 @@ function solve(db: ContentDb, s: PlantState, line: Line) {
 
 // Повторяем направления ограничений solve с уже известными скоростями.
 // Заполненность проверяется на границе отрезка, где эти скорости назначены.
-export type LineWait = { kind: 'crew' | 'end' | 'space' } | { kind: 'feed' | 'blocked'; k: number };
+export type LineWait = { kind: 'environment' | 'crew' | 'end' | 'space' } | { kind: 'feed' | 'blocked'; k: number };
 export function lineWaits(db: ContentDb, s: PlantState, line: Line): (LineWait | undefined)[] {
   const job = line.batch && s.batches[line.batch]?.pack;
   const m = line.machines;
@@ -427,6 +435,7 @@ export function lineWaits(db: ContentDb, s: PlantState, line: Line): (LineWait |
   return m.map((x, k): LineWait | undefined => {
     if (x.state !== 'wait') return;
     if (!crewHere(s, line, db.machines[x.type].crew.role)) return { kind: 'crew' };
+    if (line.environment && line.environment.restored === undefined) return { kind: 'environment' };
     if (!k && x.pos >= job.tablets * SIXTY) return { kind: 'end' };
     if (k && m[k - 1].rate === 0 && m[k - 1].pos <= x.pos) return { kind: 'feed', k: k - 1 };
     if (k === m.length - 1) return { kind: 'space' };
@@ -557,6 +566,9 @@ export function lineUpdate(db: ContentDb, s: PlantState, line: Line, notices: No
     finish(db, s, line, g, b!, notices);
   }
   solve(db, s, line);
+  const stop = line.environment;
+  if (stop?.restored !== undefined && stop.resumed === undefined && line.machines.at(-1)!.rate > 0 &&
+      (!stop.batch || stop.batch === line.batch)) stop.resumed = s.t;
   if (line.stops) observeStops(s, line, lineWaits(db, s, line), notices);
   line.v++;
   const dt = nextBoundary(db, s, line);
@@ -609,6 +621,7 @@ export function lineStep(db: ContentDb, s: PlantState, notices: Notice[]) {
     if (b.status === 'packing' && job && job.expect === undefined && s.lines[job.line]) job.expect = goodCartonsAt(geo(db, s, s.lines[job.line], job), job.tablets * SIXTY);
   }
   for (const line of Object.values(s.lines)) {
+    if (line.environment && line.environment.restored === undefined) continue;
     if (!line.batch) {
       const b = Object.values(s.batches).find(x => x.status === 'packing' && x.pack!.line === line.id && x.pack!.taken === undefined && ['reserved', 'kitting', 'ready'].includes(x.pack!.state));
       if (!b) continue;

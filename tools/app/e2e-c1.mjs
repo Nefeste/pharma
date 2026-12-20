@@ -268,9 +268,9 @@ export async function c1WeekPart({ browser, port, out, ok, fail, errors, request
     await page.keyboard.press('Escape');
     await ui('goals-open').click();
     const goal = page.locator('[data-goal=released] progress');
-    if (await goal.getAttribute('value') !== '4' || await goal.getAttribute('max') !== '12') throw new Error('Цель выпуска');
+    if (await goal.getAttribute('value') !== '3' || await goal.getAttribute('max') !== '12') throw new Error('Цель выпуска');
     await shot('goals');
-    ok('Планёрка 20 сентября, удержанная PA0090927, повторное решение доступно, выпуск 4 из 12');
+    ok('Планёрка 20 сентября, удержанная PA0090927, повторное решение доступно, выпуск 3 из 12');
   } catch (error) {
     await shot('error');
     fail(String(error));

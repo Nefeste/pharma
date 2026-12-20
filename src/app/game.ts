@@ -1486,6 +1486,11 @@ export class Game {
       this.store.set({ gantt: { ...this.store.get().gantt, tab: 'recovery', reviewExecution: true } });
       this.sendViews();
     },
+    roomChoice: (line, at, action) => {
+      if (!holds(this.store.get(), 'director')) return;
+      this.actions.setSpeed(0);
+      this.client.command({ kind: 'roomChoice', line, at, action });
+    },
     stopChoice: (stop, choice) => {
       if (!holds(this.store.get(), 'director')) return;
       this.actions.setSpeed(0);

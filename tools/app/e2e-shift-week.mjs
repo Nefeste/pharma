@@ -24,15 +24,15 @@ export async function shiftWeekPart({ browser, port, out, ok, fail, errors, requ
     await ui('week-grid').waitFor();
     const before = await save();
     const values = async () => (await ui('week-table').innerText()).replace(/[\s,]/g, '');
-    check(await ui('week-bar').count() === 4 && (await values()).includes('1415513898+257'), await values());
-    check(await ui('week-day').count() === 7 && await page.locator('[data-test=week-day]:disabled').count() === 3, 'Дни без выпуска');
+    check(await ui('week-bar').count() === 4 && (await values()).includes('1241017009-4599'), await values());
+    check(await ui('week-day').count() === 7 && await page.locator('[data-test=week-day]:disabled').count() === 4, 'Дни без выпуска');
     await ui('week-role').first().press('Enter');
     await ui('week-person').first().waitFor();
     await shot('ru');
     await ui('week-bar').first().press('Enter');
     check((await values()).includes('14270'), 'Не сменилось задание');
     await ui('week-ref').selectOption({ index: 0 });
-    check((await values()).includes('1427015291'), 'Не сменилось сравнение');
+    check((await values()).includes('142707083'), 'Не сменилось сравнение');
     await ui('week-day').first().press('Enter');
     const code = (await ui('week-batch').first().innerText()).split(' ')[0];
     await ui('week-batch').first().press('Enter');

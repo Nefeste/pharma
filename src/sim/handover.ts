@@ -3,7 +3,8 @@
 import type { ContentDb } from '../content/types';
 import { batchNo } from '../engine/batchno';
 import { DAY, momentOf } from '../engine/core/calendar';
-import { nextReview, ROOM_GUIDE, signal } from '../engine/handover';
+import { nextReview } from '../engine/handover';
+import { ROOM_GUIDE, signal } from '../engine/environment';
 import { planOf } from '../engine/plant';
 import { knows, needOf, rowsOf } from '../engine/quals';
 import { takesAt } from '../engine/staff';

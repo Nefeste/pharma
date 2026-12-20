@@ -11,7 +11,7 @@ import type { Ymd } from './core/calendar';
 import type { RngState } from './core/rng';
 
 /** Версия схемы сохранения. Изменился формат — шаг миграции (src/engine/save.ts) и образец в тестах. */
-export const SCHEMA = 61;
+export const SCHEMA = 62;
 /** Общий срок прогноза и разбора исполнения в кампании. */
 export const PLAN_DAYS = 14;
 
@@ -201,12 +201,13 @@ export interface Instrument {
 
 /**
  * Отклонение (docs/04-data-model.md, §6): результат вне спецификации (`oos`), МОК вне пределов (`ipc`), режим вне
- * диапазона (`param`), выход ниже тревожного (`yield`), расхождение при сверке печатных материалов (`recon`).
+ * диапазона (`param`), выход ниже тревожного (`yield`), расхождение при сверке печатных материалов (`recon`),
+ * событие среды во время упаковки (`environment`).
  */
 export interface Deviation {
   id: string;
   opened: number;
-  kind: 'oos' | 'ipc' | 'param' | 'yield' | 'recon';
+  kind: 'oos' | 'ipc' | 'param' | 'yield' | 'recon' | 'environment';
   lot?: string;
   batch?: string;
   /** стадия серии */
@@ -531,8 +532,31 @@ export interface LineMachine {
   times: MachineTimes;
 }
 
+export type EnvironmentAction = 'standard' | 'service' | 'urgent';
+
+export interface EnvironmentStop {
+  room: string;
+  at: number;
+  due: number;
+  batch?: string;
+  dev?: string;
+  /** Последняя машина давала продукцию непосредственно перед сигналом. */
+  flowing: boolean;
+  packs: number;
+  choice?: { action: EnvironmentAction; at: number; cost: number; due: number };
+  restored?: number;
+  resumed?: number;
+  meeting?: {
+    at: number;
+    shift?: { plan: number; fact?: number; after?: number };
+    quality?: Deviation['status'];
+    resumed?: number;
+  };
+}
+
 /** Упаковочная линия (docs/specs/2026-10-engine.md, 1г): формат, очистка, серия на линии, машины, паллета ГП, время потока. */
 export interface Line {
+  environment?: EnvironmentStop;
   /** Люди у машин на начало отрезка запущенной упаковки. */
   staffed?: number;
   /** Отказы этой серии до возобновления выхода. Ссылки по ключу, журнал может пополняться задним числом. */
@@ -1100,6 +1124,7 @@ export type PlantEvent =
   /** письмо сценария в свой день и час (Б9) */
   | { kind: 'letter'; id: Id }
   /** каждый час: начало и конец смен, задачи «не раньше» */
+  | { kind: 'roomCheck'; line: string; at: number }
   | { kind: 'hour' }
   /** фура заказа встаёт к рампе */
   | { kind: 'truck'; po: string }
@@ -1219,7 +1244,7 @@ export interface Shipment {
   vat: number;
 }
 
-export type CashItem = 'start' | 'grant' | 'sale' | 'prepay' | 'supplier' | 'wages' | 'contrib' | 'energy' | 'vat' | 'interest' | 'codes' | 'calqual' | 'audit' | 'contract' | 'hiring' | 'settle' | 'vacation' | 'waste' | 'poFast' | 'poCancel' | 'build' | 'equip';
+export type CashItem = 'environment' | 'start' | 'grant' | 'sale' | 'prepay' | 'supplier' | 'wages' | 'contrib' | 'energy' | 'vat' | 'interest' | 'codes' | 'calqual' | 'audit' | 'contract' | 'hiring' | 'settle' | 'vacation' | 'waste' | 'poFast' | 'poCancel' | 'build' | 'equip';
 
 // ---------------------------------------------------------------- техслужба
 
@@ -2528,6 +2553,7 @@ export interface RecoveryPlan {
 
 /** Команда — единственный способ изменить состояние (docs/02-architecture.md, §7). */
 export type Command =
+  | { kind: 'roomChoice'; line: string; at: number; action: EnvironmentAction }
   | { kind: 'stopChoice'; stop: StopKey; choice: 'keep' | 'priority' }
   | { kind: 'recoverPlan'; stop?: StopKey; plan: RecoveryPlan; name?: string; prediction?: import('./plan/execution').Prediction }
   | SelfInspectionCommand
@@ -2777,6 +2803,7 @@ export type Refusal =
   | 'noDev'
   | 'devDone'
   | 'devInv'
+  | 'roomBlocked'
   | 'bulkPending'
   | 'testPending'
   | 'outOfSpec'

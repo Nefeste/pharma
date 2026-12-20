@@ -3,6 +3,7 @@ import type { ContentDb } from '../content/types';
 import { DAY } from '../engine/core/calendar';
 import { lineWaits } from '../engine/line';
 import { qualifications, reviews, roomLog } from './handover';
+import { roomEvent } from './environment';
 import { stopRows } from './stops';
 import { batchNo } from '../engine/batchno';
 import { orderRisks } from '../engine/market';
@@ -44,7 +45,7 @@ export function shiftView(db: ContentDb, s: PlantState) {
       return { type: layout.lines[n].machines[k].type, state: m?.state, wait: waits[k],
         fault: fault && { since: fault.failed, repair: repairState(s, fault.task) } };
     });
-    return { n, room: roomLog(db, s, layout.lines[n].room), board, pace: board && paceOf(board), sum, equipment, demand,
+    return { n, environment: line && roomEvent(s, line, n), room: roomLog(db, s, layout.lines[n].room), board, pace: board && paceOf(board), sum, equipment, demand,
       batch: b ? label(b) : undefined,
       finished: board ? batches.flatMap(x => {
         const p = x.pack;

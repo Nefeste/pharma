@@ -517,6 +517,14 @@ function production(db: ContentDb, s: PlantState, bad: string[]) {
   for (const lot of Object.values(s.lots)) if (lot.used !== (used[lot.id] ?? 0)) bad.push(`партия ${lot.id}: израсходовано ${lot.used}, а отвешено в серии ${used[lot.id] ?? 0}`);
   // помещение занято серией — только «занято»; оборудование занято — только серией, которая в этом помещении; помещение
   // линии — серией, которую линия упаковывает (Б1е)
+  for (const line of Object.values(s.lines)) {
+    const stop = line.environment;
+    if (!stop) continue;
+    if (stop.restored === undefined && line.machines.some(m => m.rate !== 0)) bad.push(`линия ${line.id}: выпуск при блокировке`);
+    if (stop.resumed !== undefined && (stop.restored === undefined || stop.resumed < stop.restored)) bad.push(`линия ${line.id}: пуск до контрольного замера`);
+    const dev = stop.dev && s.deviations[stop.dev];
+    if (stop.batch && (!dev || dev.batch !== stop.batch || dev.kind !== 'environment')) bad.push(`линия ${line.id}: нет связи с отклонением среды`);
+  }
   const lineRooms = new Map(planOf(db, s.plan).plant.lines.map(l => [l.id, l.room]));
   for (const room of Object.values(s.rooms)) {
     if ((room.status === 'busy') !== (room.batch !== undefined)) bad.push(`помещение ${room.id}: ${room.status}, серия ${room.batch ?? '—'}`);

@@ -2,11 +2,10 @@
 import type { ContentDb } from '../content/types';
 import { HOUR, momentOf } from './core/calendar';
 import { coversOn } from './leave';
-import { planOf } from './plant';
 import { spanOn } from './shifts';
 import { takesAt } from './staff';
 import { acceptReview } from './tasks';
-import type { Notice, PlantState, RoomReading, Task } from './types';
+import type { Notice, PlantState, Task } from './types';
 
 // Время выхода по графику, без обещания свободного и допущенного сотрудника.
 export function nextReview(db: ContentDb, s: PlantState, t: Task) {
@@ -44,21 +43,6 @@ export function passReview(db: ContentDb, s: PlantState, test: string, person?: 
   return [{ kind: 'refused', cmd: 'passReview', why: 'planChanged' }];
 }
 
-// Учебный ряд первой главы. Игровой ориентир, не технологический норматив.
-export const ROOM_GUIDE = 240;
-const episode: Record<number, RoomReading['sample'] | 'gap'> = {
-  1: { temp10: 221, humidity: 41, pressure: 14 },
-  2: 'gap',
-  4: { temp10: 226, humidity: 42, pressure: 13 },
-  6: { temp10: 249, humidity: 44, pressure: 13 },
-  8: { temp10: 232, humidity: 43, pressure: 14 },
-};
-
-export function signal(r: RoomReading, previous?: RoomReading): Extract<Notice, { kind: 'roomSignal' }>['state'] {
-  return !r.sample ? 'missing' : r.sample.temp10 > ROOM_GUIDE ? 'outside' :
-    previous && !previous.sample ? 'back' : 'normal';
-}
-
 export function handoverHour(db: ContentDb, s: PlantState, notices: Notice[]) {
   const sc = db.scenarios[s.scenario];
   const hour = (s.t - sc.warm) / HOUR - sc.start.hour;
@@ -74,18 +58,4 @@ export function handoverHour(db: ContentDb, s: PlantState, notices: Notice[]) {
     const note = pass(db, s, t, 'auto');
     if (note) notices.push(note);
   }
-  const reading = episode[hour];
-  if (s.scenario !== 'scn.c1' || !reading) return;
-  const line = planOf(db, s.plan).plant.lines[0];
-  const room = line && s.rooms[line.room];
-  if (!room) return;
-  const work = Object.values(s.tasks).find(t => t.state === 'busy' && t.people.length &&
-    (t.line === line.id || t.room === room.id) && (room.phase !== 'work' || t.kind === 'crew'));
-  const operator = work?.people[0];
-  const log = room.readings ??= [];
-  const row: RoomReading = { at: s.t, ...(room.phase && { phase: room.phase }), ...(room.batch && { batch: room.batch }),
-    ...(operator && work && { operator, job: work.kind }), ...(reading !== 'gap' && { sample: reading }) };
-  const state = signal(row, log.at(-1));
-  log.push(row);
-  if (hour !== 1) notices.push({ kind: 'roomSignal', room: room.type, state });
 }

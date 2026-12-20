@@ -10,6 +10,7 @@ import { dueOf } from '../engine/devclass';
 import { inForce } from '../engine/docs';
 import { MORNING } from '../engine/engine';
 import { HEAD_SEAT } from '../engine/journal';
+import { meetingRooms } from './environment';
 import { stopRows } from './stops';
 import { decisionTrail } from './trail';
 import { labOrder } from './lab';
@@ -226,6 +227,7 @@ export interface HeldRow {
 }
 
 export interface MorningView {
+  environment: ReturnType<typeof meetingRooms>;
   stops: ReturnType<typeof stopRows>;
   trail?: ReturnType<typeof decisionTrail>;
   view: 'morning';
@@ -544,6 +546,7 @@ export function morningView(db: ContentDb, s: PlantState, q: MorningQuery): Morn
   return {
     view: 'morning',
     day: q.day,
+    environment: meetingRooms(s, at),
     stops: stopRows(db, s, from, at),
     trail: decisionTrail(db, s),
     ...(q.day - 1 < day0 ? { first: true as const } : {}),

@@ -90,6 +90,17 @@ import { pendingOf } from '../../src/engine/shifts';
 import { SCHEMA } from '../../src/engine/types';
 import { calOf } from '../../src/engine/workdays';
 
+// Схема 62 — оплачено ускоренное восстановление, ждём контрольный замер.
+if ((SCHEMA as number) === 62) {
+  const s = newPlant(db, { scenario: 'scn.c1' });
+  apply(db, s, { kind: 'advance', seconds: 6 * HOUR });
+  const line = Object.values(s.lines).find(l => l.environment)!;
+  apply(db, s, { kind: 'roomChoice', line: line.id, at: s.t, action: 'urgent' });
+  if (!line.environment?.choice) throw new Error('Нет решения по помещению');
+  writeFileSync(new URL(`./fixtures/save-v${SCHEMA}.json`, import.meta.url), `${toSave(s)}\n`);
+  process.exit(0);
+}
+
 // Схема 61 — передача после выходных до выхода дневной смены.
 if ((SCHEMA as number) === 61) {
   const s = newPlant(db, { scenario: 'scn.c1' });

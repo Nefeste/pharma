@@ -33,6 +33,7 @@ import { rosterCommand, rosterDay } from './shifts';
 import { concludeCommand, invDone, investigateCommand, invStep, newIncident } from './investigation';
 import { trimJournal } from './journal';
 import { kpiHour, newKpi } from './kpi';
+import { environmentMorning, roomCheck, roomChoice, roomHour } from './environment';
 import { handoverHour, passReview } from './handover';
 import { labDone, runDone, rushCommand, startSampling } from './lab';
 import { chooseStop } from './stops';
@@ -322,6 +323,8 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
       steps(db, s, notices);
       return notices;
     }
+    case 'roomChoice':
+      return roomChoice(s, cmd);
     case 'stopChoice': {
       if (!chooseStop(s, cmd.stop, cmd.choice)) return [{ kind: 'refused', cmd: cmd.kind, why: 'planChanged' }];
       const notices: Notice[] = [];
@@ -686,6 +689,7 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
       s.day++;
       // сменно-суточное задание (Б6б): итог вчерашнего и строки на сутки — до планёрки, которую это событие открывает
       dailyMorning(db, s);
+      environmentMorning(s);
       notices.push({ kind: 'morning', day: s.day });
       schedule(s.agenda, s.t + DAY, { kind: 'morning' });
       return;
@@ -727,6 +731,7 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
       lineHour(db, s, notices);
       leanHour(db, s);
       handoverHour(db, s, notices);
+      roomHour(db, s, notices);
       // показатели руководителей (Б5ж): в полночь — срез суток, на 1-е — итог прошлого месяца; после учёта потерь часа
       kpiHour(db, s);
       // прогноз продаж (Б6в): в 00:00 1-го числа — после итога месяца, по которому показатель меряет прошлый прогноз
@@ -784,6 +789,10 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
     case 'batch':
       mesStep(db, s);
       settle(db, s, notices);
+      return;
+    case 'roomCheck':
+      roomCheck(db, s, ev, notices);
+      steps(db, s, notices);
       return;
     case 'line':
       lineEvent(db, s, ev.id, ev.v, notices);

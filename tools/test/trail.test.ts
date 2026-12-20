@@ -39,14 +39,14 @@ test('письмо о серии, решение, удержание и повт
     const kept = fromSave(db, toSave(s));
     apply(db, kept, { kind: 'advance', seconds: 6 * DAY });
     expect(meeting(kept).batches[0].heldFor).toBe(kept.t - started);
-    expect(meeting(kept).goal?.value).toBe(4);
+    expect(meeting(kept).goal?.value).toBe(3);
     apply(db, s, { kind: 'release', decision: 'release', batch });
     expect(meeting(s).batches[0]).toMatchObject({ pending: true, held: true });
     apply(db, s, { kind: 'advance', seconds: 6 * DAY });
     const week = meeting(fromSave(db, toSave(s)));
     expect(week.batches[0].steps.map(x => x.decision)).toEqual(['hold', 'hold', 'release', 'release']);
     expect(week.batches[0].heldFor).toBe(s.batches[batch].released! - started);
-    expect(week.goal?.value).toBe(5);
+    expect(week.goal?.value).toBe(4);
     expect(week.batches[0].pending).toBe(false);
     apply(db, s, { kind: 'advance', seconds: 2 * DAY });
     expect(decisionTrail(db, s)?.batches.length ?? 0).toBe(0);

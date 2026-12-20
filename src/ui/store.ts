@@ -15,7 +15,7 @@ import type { Cue, Layer as SoundLayer } from '../app/sound';
 import type { Dept, HeadId, Id, OvertimeMode, Plant, SeatId } from '../content/types';
 import { DAY, type Ymd } from '../engine/core/calendar';
 import { PLAN_DAYS } from '../engine/types';
-import type { Command, StopKey, DeptMode, ForkOpt, Head, PolicyValue, RecoveryPlan, Via } from '../engine/types';
+import type { Command, DeptMode, EnvironmentAction, StopKey, ForkOpt, Head, PolicyValue, RecoveryPlan, Via } from '../engine/types';
 import type { PlanImpact, RunSum } from '../engine/plan/run';
 import type { Change, RouteChange } from '../engine/plan/schedule';
 import type { Lang } from '../i18n';
@@ -580,6 +580,7 @@ export interface Actions {
   /** задания на серию (Б6а): вкладка окна расписания, отбор списка, «Отменить» в черновике, отмена из карточки */
   ganttTab(tab?: Hud['gantt']['tab']): void;
   reviewExecution(): void;
+  roomChoice(line: string, at: number, action: EnvironmentAction): void;
   stopChoice(stop: StopKey, choice: 'keep' | 'priority'): void;
   recoverNotice(id: number | StopKey): void;
   recoverBatch(batch: string): void;

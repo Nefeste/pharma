@@ -53,8 +53,13 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
 }
 
 /** Что вышло за предел — строками по виду отклонения. */
-function whatRows(c: DevCard): string[] {
+function whatRows(c: DevCard, start: Ymd): string[] {
   const out: string[] = [];
+  if (c.environment) {
+    const { temp, guide, restored } = c.environment;
+    out.push(T.roomEvent.title + ' · ' + num(temp / 10, 1) + ' °C · ' + T.roomEvent.limit + ' ≤ ' + num(guide / 10) + ' °C');
+    out.push(restored === undefined ? T.roomEvent.stopped : T.roomEvent.restored + ' · ' + whenText(start, restored));
+  }
   if (c.param) out.push(T.dev.param(paramName(c.param.id), paramText(c.param.unit, c.param.value), paramText(c.param.unit, c.param.target), rangeText(c.param)));
   if (c.ipc) out.push(`${T.dev.ipc(testName(c.ipc.test), c.ipc.out, c.ipc.n)}; ${limitsText(c.ipc.test, c.ipc.min, c.ipc.max)}`);
   if (c.yield) out.push(T.dev.yield(num(c.yield.units), num(c.yield.nominal), `${num(c.yield.alarm / 100)} %`));
@@ -148,7 +153,7 @@ export function DevBody({ c, start, hud, actions, embedded }: { embedded?: boole
       ) : null}
       <div className="csec">{T.dev.what}</div>
       <ul className="why" data-test="dev-what">
-        {whatRows(c).map((r, i) => (
+        {whatRows(c, start).map((r, i) => (
           <li key={i}>{r}</li>
         ))}
       </ul>

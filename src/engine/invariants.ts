@@ -527,6 +527,19 @@ function production(db: ContentDb, s: PlantState, bad: string[]) {
   }
   const lineRooms = new Map(planOf(db, s.plan).plant.lines.map(l => [l.id, l.room]));
   for (const room of Object.values(s.rooms)) {
+    const c = room.climate;
+    if (c) {
+      if (c.at > s.t || c.trend.length > 12 || c.trend.at(-1)?.at !== c.at ||
+          c.trend.some((p, i) => i > 0 && p.at <= c.trend[i - 1].at))
+        bad.push(`помещение ${room.id}: нарушена последовательность замеров`);
+      if (c.hold && (c.eco || c.hold.at > s.t || c.hold.due <= c.hold.at))
+        bad.push(`помещение ${room.id}: неверная блокировка среды`);
+      if (c.hold?.dev) {
+        const d = s.deviations[c.hold.dev];
+        if (!d || d.kind !== 'environment' || d.opened !== c.hold.at || d.climate?.restored !== undefined)
+          bad.push(`помещение ${room.id}: потеряна связь с отклонением`);
+      }
+    }
     if ((room.status === 'busy') !== (room.batch !== undefined)) bad.push(`помещение ${room.id}: ${room.status}, серия ${room.batch ?? '—'}`);
     const b = room.batch ? s.batches[room.batch] : undefined;
     const at = b?.status === 'packing' && b.pack?.state === 'running' ? lineRooms.get(b.pack.line) : b?.room;

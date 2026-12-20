@@ -662,6 +662,13 @@
     .shift-desk section { min-width: 0; border-radius: var(--r-m); background: var(--wash); padding: var(--sp-3) var(--sp-5); }
     .shift-cap, .shift-machine { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); }
     .shift-cap > span, .shift-desk small, .shift-bars span { color: var(--muted); }
+    [data-test="watch-room"] > .filters { margin-top: var(--sp-3); }
+    .climate { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-5); }
+    .climate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: var(--sp-3); }
+    .climate-grid > div { display: grid; align-content: end; gap: var(--sp-1); background: var(--accent-wash-1); padding: var(--sp-3); }
+    .climate-grid svg { display: block; width: 100%; height: 46px; }
+    .climate-grid > div:not(.warn) svg { color: var(--accent-hover); }
+    .climate button { justify-self: start; }
     .handover-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
     .handover-actions button, .handover-row button { font-size: var(--fs-small); }
     .handover-row { border-top: 1px solid var(--line); margin-top: var(--sp-3); padding: var(--sp-4) 0; line-height: 1.5; overflow-wrap: anywhere; }

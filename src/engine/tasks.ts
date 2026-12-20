@@ -460,6 +460,13 @@ function downBy(s: PlantState, x: Pass, t: Task, from: Point, level: number, mov
 /** Назначить задачу; не вышло — причина: прибор, техника, место назначения, люди, допуск, актив. */
 function assign(db: ContentDb, s: PlantState, x: Pass, t: Task): WaitCause | undefined {
   const plan = x.plan;
+  if (t.kind === 'stage') {
+    const room = s.batches[t.batch!].room;
+    if (room && s.rooms[room]?.climate?.hold) {
+      t.unfit = room;
+      return 'down';
+    }
+  }
   // помещение работы не работает (Б7б): задача ждёт, пока оно снова работает, и называет его; монтаж и квалификация
   // единицы (Б7в) идут и в закрытом помещении — его закрыли ради них
   if (x.down.rooms.size > 0 && t.kind !== 'mount' && t.kind !== 'qualify') {

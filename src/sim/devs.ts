@@ -4,6 +4,7 @@
 // по процедуре завода. Решение по серии на выпуске — условия выпуска (§6.5) и чего не хватает, чтобы выпустить. Режимы
 // в карточке помещения и оборудования — во время стадии цель и диапазон по карте, после — факт из досье.
 import type { ContentDb, DevClass, Id, ParamUnit } from '../content/types';
+import type { ClimateSample } from '../engine/types';
 import { ROOM_GUIDE } from '../engine/environment';
 import { batchNo } from '../engine/batchno';
 import { type CapaOption, capaOptions } from '../engine/capa';
@@ -56,7 +57,7 @@ export interface DevCard {
   param?: ParamFact;
   ipc?: { test: Id; n: number; out: number; min?: number; max?: number };
   yield?: { units: number; nominal: number; alarm: number };
-  environment?: { temp: number; guide: number; restored?: number };
+  environment?: { temp: number; sample: ClimateSample; guide: number; restored?: number };
   recon?: { material: Id; issued: number; used: number; spoiled: number; returned: number };
   tests?: { method: Id; result?: number }[];
   equipment: Id[];
@@ -208,10 +209,9 @@ export function devCard(db: ContentDb, s: PlantState, n: number): DevCard | unde
   if (p && rec && rec.params[p.id] !== undefined) out.param = { id: p.id, unit: p.unit, value: rec.params[p.id], target: p.target, range: [p.range[0], p.range[1]], sp: rec.sp?.[p.id] ?? p.target };
   if (d.kind === 'environment') {
     const stop = b?.pack && s.lines[b.pack.line]?.environment;
-    if (stop?.dev === d.id) {
-      const temp = s.rooms[stop.room]?.readings?.find(x => x.at === d.opened)?.sample?.temp10;
-      if (temp !== undefined) out.environment = { temp, guide: ROOM_GUIDE, restored: stop.restored };
-    }
+    const legacy = stop?.dev === d.id ? stop : undefined;
+    const sample = d.climate?.sample ?? (legacy && s.rooms[legacy.room]?.readings?.find(x => x.at === d.opened)?.sample);
+    if (sample) out.environment = { temp: sample.temp10, sample, guide: ROOM_GUIDE, restored: d.climate?.restored ?? legacy?.restored };
   }
   if (d.kind === 'ipc' && d.test) {
     const line = st?.ipc.find(x => x.test === d.test);

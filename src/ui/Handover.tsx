@@ -1,3 +1,4 @@
+import { Climate } from './Climate';
 import { dayText, durText, named, num, T, whenText } from '../i18n';
 import type { NowView } from '../sim/now';
 import { db } from './db';
@@ -51,34 +52,39 @@ export function ReviewRow({ r, hud, actions, dossier }: Props & { r: Review; dos
   </article>;
 }
 
-export function Handover({ v, room, actions, hud }: Props & { v: Shift; room: Shift['lines'][number]['room'] }) {
+export function Handover({ v, room: lineRoom, actions, hud }: Props & { v: Shift; room: Shift['lines'][number]['room'] }) {
   const w = T.handover;
   const when = (at: number) => whenText(hud.start, at);
   const selected = hud.now.watch;
+  const room = v.rooms.find(r => r.id === hud.now.room) ?? lineRoom;
   const latest = room?.readings[0];
-  const last = room?.readings.find(r => r.sample);
+  const blocked = v.rooms.filter(r => r.climate?.hold).length;
   const tab = (key: NonNullable<typeof selected>, title: string, warn: boolean) =>
     <button type="button" data-test={'watch-tab-' + key} aria-expanded={selected === key}
       className={selected === key ? 'on' : warn ? 'warn' : ''}
       onClick={() => actions.showShift(hud.now.shift, selected === key ? undefined : key)}>{title}</button>;
   return <section className="handover">
     <div className="handover-actions filters">
-      {room && tab('room', w.rooms + ' · ' + (latest ? w[latest.state] + ' · ' + when(latest.at) :
-        room.phase ? T.floor.part[room.phase] : '—'),
-        latest?.state === 'outside' || latest?.state === 'missing')}
+      {room && tab('room', w.rooms + ' · ' + (blocked ? T.climate.hold + ' · ' + blocked :
+        room.climate ? w[room.climate.trend.at(-1)?.sample ? 'normal' : 'missing'] :
+        latest ? w[latest.state] : T.climate.pending), !!blocked || latest?.state === 'missing')}
       {tab('due', w.dueTitle + ' · ' + v.due.length, !!v.due.length)}
       {tab('review', w.reviews + ' · ' + v.reviews.filter(r => r.done === undefined).length, v.reviews.some(r => r.pool))}
     </div>
     {selected === 'room' && room && <div data-test="watch-room">
+      <div className="handover-actions filters">{v.rooms.map(r => <button key={r.id} type="button"
+        data-test={'climate-room-' + r.id} aria-pressed={r.id === room.id} onClick={() => actions.showShift(hud.now.shift, 'room', r.id)}
+        className={r.id === room.id ? 'on' : r.climate?.hold ? 'warn' : ''}>
+        {r.climate?.hold && '▲ '}{(T.roomTypes as Record<string, string>)[r.type]}{r.climate?.eco && ' ↓'}
+      </button>)}</div>
       <div className="shift-cap handover-row">
         <button type="button" data-test="watch-room-open" onClick={e => actions.follow({ kind: 'room', i: room.i }, e.currentTarget)}>
           {(T.roomTypes as Record<string, string>)[room.type]} ↗</button>
         <b>{w.now} · {room.phase ? T.floor.part[room.phase] : '—'}</b>
       </div>
+      <Climate room={room} hud={hud} actions={actions}/>
       {!!latest && <>
-        <div className="shift-cap"><b>{w.source} · {w.read}</b>
-          <span>{w.guide} ≤ {num(room.guide / 10)} {w.limit}</span></div>
-        {last && <div>{w.last} · {when(last.at)} · {w.ago} {durText(v.at - last.at)}</div>}
+        <div className="shift-cap"><b>{w.source} · {T.climate.events}</b></div>
         {room.readings.map(r => <article className="handover-row" data-test="watch-reading" data-state={r.state} key={r.at}>
           <div className="shift-cap">
             <b className={['outside', 'missing'].includes(r.state) ? 'warn' : ''}>{when(r.at)} · {w[r.state]}</b>

@@ -29,6 +29,18 @@ export async function environmentPart({ browser, port, out, ok, fail, errors, re
     });
     await ui('room-urgent').waitFor();
     check(await ui('room-event').locator('.room-options button').count() === 3, 'Варианты');
+    check(await ui('climate').locator('svg').count() === 3, 'Нет трёх графиков');
+    await ui('climate-hold').waitFor();
+    await ui('climate').scrollIntoViewIfNeeded();
+    await shot('climate');
+    await ui('climate-room-granulation').press('Enter');
+    await ui('climate-mode').press('Enter');
+    await page.locator('button[data-test=climate-mode]', { hasText: 'Штатная вентиляция' }).waitFor();
+    check(JSON.parse(await save()).rooms.granulation.climate.eco, 'Режим комнаты не изменился');
+    await ui('climate-mode').press('Enter');
+    await page.locator('button[data-test=climate-mode]', { hasText: 'Экономичный режим' }).waitFor();
+    await ui('climate-room-packaging').press('Enter');
+    await ui('room-event').scrollIntoViewIfNeeded();
     await shot('choice');
     await ui('room-urgent').press('Enter');
     await ui('room-decision').waitFor();

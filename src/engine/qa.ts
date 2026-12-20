@@ -279,7 +279,9 @@ export interface LinkedTest {
  */
 export function linkedTests(db: ContentDb, s: PlantState, d: Deviation): LinkedTest[] {
   const b = d.batch ? s.batches[d.batch] : undefined;
-  if (!b || d.kind === 'oos' || d.kind === 'recon' || d.kind === 'environment') return [];
+  if (!b || d.kind === 'oos' || d.kind === 'recon' || (d.kind === 'environment' && !d.stage)) return [];
+  // Для нарушения в ходе стадии проверяем весь балк. При упаковке эти
+  // результаты относятся к более раннему моменту и не снимают отклонение.
   const r = db.recipes[b.recipe];
   let attrs: Set<Attr> | undefined;
   if (d.kind === 'param') attrs = new Set(Object.values(db.causes).flatMap(c => ('param' in c.driver && c.driver.param === d.param && causeOn(c, b.product) ? [...c.effects, ...(c.scatter ?? [])].map(e => e.attr) : [])));
@@ -321,6 +323,7 @@ export function assessBlock(s: PlantState, d: Deviation | undefined): Refusal | 
   if (!d || !b) return 'noDev';
   if (d.status !== 'open' || d.assess || b.status === 'released' || b.status === 'rejected') return 'devDone';
   if (d.kind === 'oos' || invOpen(s, b)) return 'devInv';
+  if (d.climate && d.climate.restored === undefined) return 'roomBlocked';
   if (d.kind === 'environment' && Object.values(s.lines).some(l => l.environment?.dev === d.id && l.environment.restored === undefined)) return 'roomBlocked';
   const lot = b.bulk ? s.lots[b.bulk] : undefined;
   if (!lot || lot.status === 'quarantine' || lot.status === 'sampled' || lot.status === 'testing') return 'bulkPending';

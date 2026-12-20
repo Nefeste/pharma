@@ -1,3 +1,4 @@
+import { excursion } from './Climate';
 import { durText, money, num, T, whenText } from '../i18n';
 import type { RoomEvent } from '../sim/environment';
 import { holds, type Actions, type Hud } from './store';
@@ -17,7 +18,7 @@ export function RoomEventCard({ row: r, hud, actions, meeting }: {
         {batch.code} · {T.dossier.button}</button>}
     </div>
     <div className="stop-steps">
-      <span>{when(r.at)} {r.temp !== undefined && <>· {num(r.temp / 10, 1)} °C · {w.limit} ≤ {num(r.guide / 10)} °C</>}</span>
+      <span>{when(r.at)} {r.sample && <>· {excursion(r.sample)}</>}</span>
       {dev && <button type="button" className="link" data-test="room-dev"
         onClick={e => actions.follow({ kind: 'dev', n: dev.n }, e.currentTarget)}>
         {T.dev.no(dev.n)} · {dev.status && T.dev.state[dev.status]} ↗</button>}

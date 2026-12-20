@@ -33,7 +33,8 @@ import { rosterCommand, rosterDay } from './shifts';
 import { concludeCommand, invDone, investigateCommand, invStep, newIncident } from './investigation';
 import { trimJournal } from './journal';
 import { kpiHour, newKpi } from './kpi';
-import { environmentMorning, roomCheck, roomChoice, roomHour } from './environment';
+import { CLIMATE_STEP } from './climate';
+import { environmentMorning, roomCheck, roomChoice, roomHour, ventilation } from './environment';
 import { handoverHour, passReview } from './handover';
 import { labDone, runDone, rushCommand, startSampling } from './lab';
 import { chooseStop } from './stops';
@@ -323,6 +324,8 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
       steps(db, s, notices);
       return notices;
     }
+    case 'ventilation':
+      return ventilation(db, s, cmd);
     case 'roomChoice':
       return roomChoice(s, cmd);
     case 'stopChoice': {
@@ -644,6 +647,22 @@ export function catchUp(db: ContentDb, s: PlantState, more?: More): Notice[] {
     const review = s.planning.executions?.[0];
     if (review && !review.closed && target >= review.until && (next === undefined || next > review.until))
       closeExecution(liveOf(db, s.portfolio?.docs), s, review);
+    // Между часовыми событиями — фиксированные границы модели. Не добавляем
+    // событий в очередь и не раздаём задачи повторно при обычном замере.
+    const tick = s.t - s.t % CLIMATE_STEP + CLIMATE_STEP;
+    if (tick % HOUR && tick <= target && (next === undefined || tick <= next)) {
+      s.t = tick;
+      const k = notices.length;
+      const live = liveOf(db, s.portfolio?.docs);
+      roomHour(live, s, notices);
+      if (notices.length > k) {
+        steps(live, s, notices);
+        chronicleStep(live, s, notices, k);
+        if (s.heads.letters) lettersStep(live, s, notices, k);
+        if (more && !more(notices)) return notices;
+      }
+      continue;
+    }
     if (next === undefined || next > target) break;
     const due = popDue(s.agenda, target)!;
     s.t = Math.max(s.t, due.t);

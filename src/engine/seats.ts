@@ -15,6 +15,7 @@ export const OWNER: Partial<Record<Command['kind'], SeatId>> = {
   order: 'production',
   shift: 'production',
   recoverPlan: 'director',
+  ventilation: 'director',
   roomChoice: 'director',
   stopChoice: 'director',
   cancel: 'production',

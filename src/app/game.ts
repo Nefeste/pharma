@@ -1136,7 +1136,7 @@ export class Game {
       if ('inv' in g) this.actions.openInv(g.inv);
       else if ('journal' in g) this.actions.openJournal(g.journal);
       else if ('thing' in g) this.actions.show(g.thing);
-      else if (g.panel === 'shift') this.actions.showShift(0, g.watch);
+      else if (g.panel === 'shift') this.actions.showShift(0, g.watch, g.room);
       else if (g.panel === 'gantt') {
         if (!this.store.get().gantt.open) this.actions.toggleGantt();
       } else if (g.panel === 'lab') {
@@ -1485,6 +1485,11 @@ export class Game {
       if (!g.open) this.actions.toggleGantt();
       this.store.set({ gantt: { ...this.store.get().gantt, tab: 'recovery', reviewExecution: true } });
       this.sendViews();
+    },
+    ventilation: (room, eco) => {
+      if (!holds(this.store.get(), 'director')) return;
+      this.actions.setSpeed(0);
+      this.client.command({ kind: 'ventilation', room, eco });
     },
     roomChoice: (line, at, action) => {
       if (!holds(this.store.get(), 'director')) return;
@@ -1856,10 +1861,10 @@ export class Game {
       this.sendViews();
       this.seenLetters();
     },
-    showShift: (shift, watch) => {
+    showShift: (shift, watch, room) => {
       if (this.store.get().morning.open) this.actions.closeMorning(false);
       const n = this.store.get().now;
-      this.store.set({ ...this.rightClosed('now'), now: { ...n, open: true, shift, watch } });
+      this.store.set({ ...this.rightClosed('now'), now: { ...n, open: true, shift, watch, room } });
       this.sendViews();
     },
     toggleNow: () => {

@@ -64,7 +64,7 @@ export function ShiftDesk({ v, hud, actions }: { v: Shift; hud: Hud; actions: Ac
     </div>
     {line.environment && (line.environment.restored === undefined || hud.now.watch === 'room') &&
       <RoomEventCard row={line.environment} hud={hud} actions={actions}/>}
-    <Handover v={v} room={line.room} hud={hud} actions={actions}/>
+    <Handover key={line.n} v={v} room={line.room} hud={hud} actions={actions}/>
     {ongoing.map(card)}
     <section className="shift-summary">
       <div className="shift-cap">

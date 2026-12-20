@@ -60,5 +60,9 @@ export function shiftView(db: ContentDb, s: PlantState) {
       : b.held ? 'held' : b.checked === undefined ? 'transfer' : 'pending';
     return [{ ...label(b), step, busy: task?.state === 'busy', wait: task?.why }] as const;
   });
-  return { at: s.t, lines, queue, reviews: reviews(db, s), due: qualifications(db, s), stops: stopRows(db, s, s.t - DAY) };
+  const rooms = layout.rooms.flatMap(r => {
+    const log = s.rooms[r.id]?.phase && roomLog(db, s, r.id);
+    return log ? [log] : [];
+  });
+  return { at: s.t, rooms, lines, queue, reviews: reviews(db, s), due: qualifications(db, s), stops: stopRows(db, s, s.t - DAY) };
 }

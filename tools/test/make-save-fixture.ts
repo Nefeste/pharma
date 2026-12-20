@@ -90,6 +90,17 @@ import { pendingOf } from '../../src/engine/shifts';
 import { SCHEMA } from '../../src/engine/types';
 import { calOf } from '../../src/engine/workdays';
 
+// Схема 63 — режим экономии, перед первым выходом перепада за ориентир.
+if ((SCHEMA as number) === 63) {
+  const s = newPlant(db, { scenario: 'scn.c1' });
+  apply(db, s, { kind: 'advance', seconds: HOUR });
+  apply(db, s, { kind: 'ventilation', room: 'packaging', eco: true });
+  apply(db, s, { kind: 'advance', seconds: HOUR / 4 });
+  if (!s.rooms.packaging.climate?.eco) throw new Error('Не включён экономичный режим');
+  writeFileSync(new URL(`./fixtures/save-v${SCHEMA}.json`, import.meta.url), `${toSave(s)}\n`);
+  process.exit(0);
+}
+
 // Схема 62 — оплачено ускоренное восстановление, ждём контрольный замер.
 if ((SCHEMA as number) === 62) {
   const s = newPlant(db, { scenario: 'scn.c1' });

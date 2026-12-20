@@ -11,7 +11,7 @@ import type { Ymd } from './core/calendar';
 import type { RngState } from './core/rng';
 
 /** Версия схемы сохранения. Изменился формат — шаг миграции (src/engine/save.ts) и образец в тестах. */
-export const SCHEMA = 62;
+export const SCHEMA = 63;
 /** Общий срок прогноза и разбора исполнения в кампании. */
 export const PLAN_DAYS = 14;
 
@@ -202,9 +202,10 @@ export interface Instrument {
 /**
  * Отклонение (docs/04-data-model.md, §6): результат вне спецификации (`oos`), МОК вне пределов (`ipc`), режим вне
  * диапазона (`param`), выход ниже тревожного (`yield`), расхождение при сверке печатных материалов (`recon`),
- * событие среды во время упаковки (`environment`).
+ * событие среды во время работы (`environment`).
  */
 export interface Deviation {
+  climate?: { room: string; sample: ClimateSample; restored?: number };
   id: string;
   opened: number;
   kind: 'oos' | 'ipc' | 'param' | 'yield' | 'recon' | 'environment';
@@ -344,6 +345,15 @@ export interface Investigation {
 
 // ---------------------------------------------------------------- производство
 
+export interface ClimateSample { temp10: number; humidity: number; pressure: number }
+export interface Climate {
+  at: number;
+  value: ClimateSample;
+  eco?: true;
+  trend: { at: number; sample?: ClimateSample }[];
+  hold?: { at: number; due: number; dev?: string };
+}
+
 export interface RoomReading {
   at: number;
   phase?: RoomPhase;
@@ -351,7 +361,7 @@ export interface RoomReading {
   operator?: string;
   job?: TaskKind;
   /** Учебная запись сценария. При пропуске новых значений нет. */
-  sample?: { temp10: number; humidity: number; pressure: number };
+  sample?: ClimateSample;
 }
 
 /**
@@ -359,6 +369,7 @@ export interface RoomReading {
  * оборудование в нём.
  */
 export interface Room {
+  climate?: Climate;
   readings?: RoomReading[];
   changes?: { at: number; phase: RoomPhase; batch?: string }[];
   id: string;
@@ -556,6 +567,7 @@ export interface EnvironmentStop {
 
 /** Упаковочная линия (docs/specs/2026-10-engine.md, 1г): формат, очистка, серия на линии, машины, паллета ГП, время потока. */
 export interface Line {
+  previousEnvironments?: EnvironmentStop[];
   environment?: EnvironmentStop;
   /** Люди у машин на начало отрезка запущенной упаковки. */
   staffed?: number;
@@ -2553,6 +2565,7 @@ export interface RecoveryPlan {
 
 /** Команда — единственный способ изменить состояние (docs/02-architecture.md, §7). */
 export type Command =
+  | { kind: 'ventilation'; room: string; eco: boolean }
   | { kind: 'roomChoice'; line: string; at: number; action: EnvironmentAction }
   | { kind: 'stopChoice'; stop: StopKey; choice: 'keep' | 'priority' }
   | { kind: 'recoverPlan'; stop?: StopKey; plan: RecoveryPlan; name?: string; prediction?: import('./plan/execution').Prediction }
@@ -3023,7 +3036,7 @@ export type Notice =
   | { kind: 'repaired'; machine: string; part: string; planned: boolean }
   /** потерял допуск (Б3б): срок записи кончился или ввели редакцию, которой его не учили; роль и номер — для слов */
   | { kind: 'qualDue'; person: string; tab: number; docs: string[]; until: number }
-  | { kind: 'roomSignal'; room: string; state: 'missing' | 'outside' | 'back' | 'normal' }
+  | { kind: 'roomSignal'; room: string; roomId: string; state: 'missing' | 'outside' | 'back' | 'normal' }
   | { kind: 'reviewPassed'; test: string; until: number }
   | { kind: 'qualLost'; person: string; role: Id; tab: number; doc: string }
   /** срок квалификации или калибровки (поверки) актива вышел, новой записи нет (Б3в): актив не работает; номер — для слов */

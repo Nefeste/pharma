@@ -4,7 +4,8 @@ import type { ContentDb } from '../content/types';
 import { batchNo } from '../engine/batchno';
 import { DAY, momentOf } from '../engine/core/calendar';
 import { nextReview } from '../engine/handover';
-import { ROOM_GUIDE, signal } from '../engine/environment';
+import { ventilationWatts } from '../engine/cash';
+import { signal } from '../engine/environment';
 import { planOf } from '../engine/plant';
 import { knows, needOf, rowsOf } from '../engine/quals';
 import { takesAt } from '../engine/staff';
@@ -65,8 +66,13 @@ export function roomLog(db: ContentDb, s: PlantState, room: string) {
   const r = s.rooms[room];
   if (!r) return;
   const readings = r.readings ?? [];
-  return { i: planOf(db, s.plan).plant.rooms.findIndex(x => x.id === room), type: r.type,
-    phase: r.phase, guide: ROOM_GUIDE,
+  const plant = planOf(db, s.plan).plant;
+  const i = plant.rooms.findIndex(x => x.id === room);
+  const c = r.climate;
+  return { i, id: room, type: r.type, phase: r.phase,
+    climate: c && { trend: c.trend, eco: !!c.eco, saving: Math.floor(ventilationWatts(plant, plant.rooms[i]) / 4),
+      hold: c.hold && { at: c.hold.at, dev: c.hold.dev && Number(c.hold.dev.slice(1)),
+        due: s.plan.lines.map(l => s.lines[l.id]?.environment).find(e => e?.room === room && e.at === c.hold?.at)?.choice?.due ?? c.hold.due } },
     changes: (r.changes ?? []).map(c => ({ at: c.at, phase: c.phase, batch: batch(s, c.batch) })).reverse(),
     readings: readings.map((e, i) => ({ at: e.at, phase: e.phase, job: e.job, sample: e.sample,
       state: signal(e, readings[i - 1]), batch: batch(s, e.batch), operator: who(s, e.operator) })).reverse() };

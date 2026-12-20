@@ -23,7 +23,7 @@ test('замер, пропуск без нового значения, возв�
   expect(room(s).readings).toEqual([]);
   const notes = advance(s, 2).filter(n => n.kind === 'roomSignal');
   expect(notes.map(n => n.state)).toEqual(['missing']);
-  expect(goOf(s.plan, notes[0])).toEqual({ panel: 'shift', watch: 'room' });
+  expect(goOf(s.plan, notes[0])).toEqual({ panel: 'shift', watch: 'room', room: 'packaging' });
   const log = room(s).readings;
   expect(log[0].sample).toBeUndefined();
   expect(log[1].at).toBe(s.t - HOUR);

@@ -633,7 +633,7 @@ export function Morning({ v, day, start, plant, pause, actions, hud, scenario }:
               </button>
             ))}
           </div>
-          {v.environment.map(row => <RoomEventCard key={row.line} row={row} hud={hud} actions={actions} meeting/>)}
+          {v.environment.map(row => <RoomEventCard key={row.line + '/' + row.at} row={row} hud={hud} actions={actions} meeting/>)}
           {v.stops.length > 0 && <section className="decision-trail" data-test="morning-stops">
             <div className="trail-head"><b>{T.stops.title} · {v.stops.length}</b></div>
             {v.stops.map(r => <LineStop key={r.key.machine + '/' + r.key.part + '/' + r.key.at}

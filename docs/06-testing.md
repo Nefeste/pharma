@@ -5,6 +5,7 @@
 | Что | Где | Что ловит |
 |---|---|---|
 | [Первая неделя директора](reports/2026-12-first-week.md) | `tools/test/first-week.test.ts`, `tools/bench/first-week.ts`, `e2e -- --only c1-week` со снимком | приоритет пробы, распоряжение по серии и возврат к решению, цели и хроника, сравнение правки расписания с прогоном |
+| [Микроклимат](reports/2026-12-climate.md) | `tools/test/climate.test.ts`, `npm run e2e -- --only environment` | Диапазоны, вентиляция, связь, повторные ограничения и оценка серии |
 | [Условия упаковки](reports/2026-12-environment.md) | `tools/test/environment.test.ts`, `npm run e2e -- --only environment` | Скорости и накопители при блокировке, отдельная оценка качества, три исхода, срок, права, касса, сохранение и итог на планёрке |
 | [Приём смены](reports/2026-12-shift-handover.md) | `tools/test/shift-handover.test.ts`, `npm run e2e -- --only shift-handover` | Пропуск и возврат показаний, границы допуска, запись проверки, независимость, загрузка до приёма, история серии, клавиатура и два языка |
 | [История стадии](reports/2026-12-stage-history.md) | `tools/test/stage-history.test.ts`, `npm run e2e -- --only stage-history` | отказ, ремонт и возврат оператора, время точек, связь отклонений и решений, права постов, возврат к источнику |

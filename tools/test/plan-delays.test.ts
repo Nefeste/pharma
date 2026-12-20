@@ -19,9 +19,13 @@ test('перенос № 7 задерживает № 8 из-за очереде
   const { game, twins, range, unchanged } = delayStudy([0]);
   expect(unchanged).toBe(true);
   expect(game.timing?.predicted).toBe(51320);
-  expect(game.timing?.observed).toBe(67339);
-  expect(game.timing?.error).toBe(16019);
-  expect(range?.[1]).toBe(66037);
+  // После остановки упаковки в исходном варианте комплект № 8 готов на 59 с
+  // позже. В варианте с переносом такие сдвиги поглощает ожидание смены.
+  const kit = game.original.kits.find(k => k.batch === 'B8' && !k.pack)!;
+  expect(kit.to - kit.from).toBe(8099);
+  expect(game.timing?.observed).toBe(67280);
+  expect(game.timing?.error).toBe(15960);
+  expect(range?.[1]).toBe(65978);
   for (const pair of [game, twins[0]]) {
     expect(pair.timing!.rows.every(r => r.workError === 0)).toBe(true);
     expect(pair.shifted.kits.slice(0, 3).map(k => [k.batch, k.pack])).toEqual([['B7', false], ['B6', true], ['B8', false]]);

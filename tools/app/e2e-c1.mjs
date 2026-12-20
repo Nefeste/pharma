@@ -254,11 +254,13 @@ export async function c1WeekPart({ browser, port, out, ok, fail, errors, request
     const error = await page.evaluate(json => window.__game.client.load(json), save);
     if (error) throw new Error(error);
     await ui('until-morning').click();
-    await ui('morning-held').waitFor();
+    // Директор удержал PA0090927, а PA0100927 ждёт оценки условий упаковки.
+    const held = ui('morning-held');
+    const row = held.filter({ hasText: 'PA0090927' });
+    await row.waitFor();
+    await held.filter({ hasText: 'PA0100927' }).waitFor();
     const when = await s.clock();
     if (!/20 сентября 2027 08:00/.test(when)) throw new Error(when);
-    const row = ui('morning-held');
-    if (!(await row.innerText()).includes('PA0090927')) throw new Error(await row.innerText());
     await row.scrollIntoViewIfNeeded();
     await shot('held');
     await row.locator('[data-test=lever-batch] button').click();

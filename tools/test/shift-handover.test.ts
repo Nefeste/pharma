@@ -1,0 +1,140 @@
+import { expect, test } from 'bun:test';
+import { db } from '../../src/content';
+import { HOUR, momentOf } from '../../src/engine/core/calendar';
+import { apply } from '../../src/engine/engine';
+import { check } from '../../src/engine/invariants';
+import { needOf, rowsOf } from '../../src/engine/quals';
+import { fromSave, toSave } from '../../src/engine/save';
+import { dispatch } from '../../src/engine/tasks';
+import { trainDay } from '../../src/engine/train';
+import type { Notice, PlantState } from '../../src/engine/types';
+import { qualifications, reviews } from '../../src/sim/handover';
+import { shiftView } from '../../src/sim/shift';
+import { goOf } from '../../src/app/pauses';
+
+const plant = async (v = 61) => fromSave(db, await Bun.file(new URL('./fixtures/save-v' + v + '.json', import.meta.url)).text());
+const advance = (s: PlantState, hours: number) => apply(db, s, { kind: 'advance', seconds: HOUR * hours });
+const review = (s: PlantState) => reviews(db, s).find(r => r.id === 'Q10')!;
+const pass = (s: PlantState, person?: string) => apply(db, s, { kind: 'passReview', test: 'Q10', person });
+const room = (s: PlantState) => shiftView(db, s).lines[0].room!;
+
+test('замер, пропуск без нового значения, возврат, отдельное превышение и нормализация', async () => {
+  const s = await plant();
+  expect(room(s).readings).toEqual([]);
+  const notes = advance(s, 2).filter(n => n.kind === 'roomSignal');
+  expect(notes.map(n => n.state)).toEqual(['missing']);
+  expect(goOf(s.plan, notes[0])).toEqual({ panel: 'shift', watch: 'room' });
+  const log = room(s).readings;
+  expect(log[0].sample).toBeUndefined();
+  expect(log[1].at).toBe(s.t - HOUR);
+  expect(log[1].sample?.temp10).toBe(221);
+  expect(log[1].batch?.code).toBeTruthy();
+  const copy = fromSave(db, toSave(s));
+  expect(advance(s, 6).filter(n => n.kind === 'roomSignal').map(n => n.state)).toEqual(['back', 'outside', 'normal']);
+  for (let i = 0; i < 6; i++) advance(copy, 1);
+  expect(room(copy)).toEqual(room(s));
+  expect(room(s).changes.length).toBeGreaterThan(0);
+  expect(room(s).changes.length).toBeLessThanOrEqual(12);
+  expect(room(s).readings[3].batch).toEqual(log[0].batch);
+  expect(check(db, s)).toEqual([]);
+}, 60000);
+
+test('граница предупреждения, один сотрудник, два документа, последний день и продление', async () => {
+  const s = await plant();
+  const p = s.people.E5;
+  const day = momentOf(s.start, s.t).day;
+  const ahead = db.scenarios[s.scenario].training.ahead;
+  const docs = rowsOf(db, p).slice(0, 2);
+  for (const c of docs) p.train[c].until = day + ahead + 1;
+  expect(qualifications(db, s)).toEqual([]);
+  for (const c of docs) p.train[c].until--;
+  const notes: Notice[] = [];
+  trainDay(db, s, notes);
+  expect(notes).toEqual([{ kind: 'qualDue', person: p.id, tab: p.tab, docs, until: day + ahead }]);
+  expect(goOf(s.plan, notes[0])).toEqual({ thing: { kind: 'person', n: 5 } });
+  expect(qualifications(db, s).map(x => x.study)).toEqual(['train', 'train']);
+  p.train[docs[0]].until = day;
+  p.train[docs[1]].until = day - 1;
+  expect(qualifications(db, s).map(x => x.left)).toEqual([0]);
+  p.train[docs[0]].until = day + ahead + 100;
+  expect(qualifications(db, s)).toEqual([]);
+  trainDay(db, s, notes);
+  expect(notes.at(-1)?.kind).toBe('qualLost');
+});
+
+test('приём в 08:00 после сохранения, ожидание до приёма, второй автор, скрытый результат', async () => {
+  const s = await plant();
+  const q = s.tests.Q10;
+  const start = s.t;
+  const before = toSave(s);
+  const r = review(s);
+  expect(r.by).toBe('player');
+  expect(r.pool?.why).toBe('shift');
+  expect(r.until).toBe(start + HOUR);
+  q.result = -1234567;
+  expect(review(s)).toEqual(r);
+  q.result = JSON.parse(before).tests.Q10.result;
+  expect(pass(s)[0].kind).toBe('refused');
+  expect(toSave(s)).toBe(before);
+  advance(s, 1);
+  expect(q.state).toBe('review');
+  expect(review(s).accepted).toBe(start + HOUR);
+  expect(review(s).wait).toBe(r.wait + HOUR);
+  expect(pass(s)[0].kind).toBe('refused');
+  advance(s, 1);
+  expect(q.state).toBe('done');
+  expect(q.checker).not.toBe(q.by);
+  expect(review(s).wait).toBe(r.wait + HOUR);
+  expect(review(s).done).toBeGreaterThan(start + HOUR);
+  expect(reviews(db, s, 'B4')).toContainEqual(review(s));
+  expect(check(db, s)).toEqual([]);
+}, 60000);
+
+test('права, исключение автора, занятость, квалификация и назначение при смене графика', async () => {
+  const s = await plant();
+  delete s.tests.Q10.transfer;
+  s.seats = [{ seat: 'production', from: s.t }];
+  expect(pass(s)[0]).toMatchObject({ kind: 'refused', why: 'notYours' });
+  s.seats[0].seat = 'quality';
+  expect(pass(s)[0].kind).toBe('reviewPassed');
+  const p = s.people.E5;
+  p.shift = 'shift.a';
+  s.people.E4.shift = 'shift.a';
+  expect(pass(s, 'E4')[0].kind).toBe('refused');
+  const t = Object.values(s.tasks).find(t => t.test === 'Q10')!;
+  const code = needOf(db, s, t)[0];
+  const until = p.train[code].until;
+  p.train[code].until = 1;
+  expect(review(s).pool?.why).toBe('qual');
+  expect(pass(s, p.id)[0].kind).toBe('refused');
+  p.train[code].until = until;
+  p.task = 'other';
+  expect(review(s).pool?.why).toBe('people');
+  expect(pass(s, p.id)[0].kind).toBe('refused');
+  delete p.task;
+  expect(review(s).pool?.ready.map(p => p.id)).toEqual([p.id]);
+  dispatch(db, s);
+  expect(t.state).toBe('open');
+  expect(pass(s, p.id).filter(n => n.kind === 'refused')).toEqual([]);
+  expect(t.people).toEqual([p.id]);
+  expect(s.tests.Q10.state).toBe('review');
+  expect(review(s).accepted).toBe(s.t);
+});
+
+test('автоматическая передача ночной проверки ровно один раз, без повторения после загрузки', async () => {
+  const s = await plant();
+  const notes = advance(s, 17).filter(n => n.kind === 'reviewPassed');
+  expect(notes.length).toBeGreaterThan(0);
+  const id = notes[0].test;
+  expect(s.tests[id].transfer?.by).toBe('auto');
+  const copy = fromSave(db, toSave(s));
+  expect(advance(copy, 10).filter(n => n.kind === 'reviewPassed' && n.test === id)).toEqual([]);
+  expect(copy.tests[id].state).toBe('done');
+  expect(check(db, copy)).toEqual([]);
+}, 60000);
+
+test('схема 60 не получает вымышленных показаний и передач', async () => {
+  const s = await plant(60);
+  expect(room(s).readings).toEqual([]);
+  expect(Object.values(s.tests).some(q => q.transfer)).toBeFalse();
+});

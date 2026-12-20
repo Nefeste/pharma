@@ -170,6 +170,18 @@ export function check(db: ContentDb, s: PlantState): string[] {
       if (!s.investigations[q.inv]?.runs.some(r => r.test === q.id)) bad.push(`испытание ${q.id}: расследование ${q.inv} его не знает`);
     } else if (!s.samples[q.sample]?.tests.includes(q.id)) bad.push(`испытание ${q.id}: пробы ${q.sample} его не знают`);
     if (q.inst && (q.state === 'prep' || q.state === 'run') && s.instruments[q.inst]?.test !== q.id) bad.push(`испытание ${q.id}: прибор ${q.inst} занят другим`);
+    if (q.transfer) {
+      const { measured, at, until, accepted } = q.transfer;
+      if (measured > at || at > s.t || at >= until || (accepted !== undefined && (accepted < at || accepted > (q.done ?? s.t)))) {
+        bad.push(`испытание ${q.id}: порядок времени передачи`);
+      }
+      if (q.state === 'review') {
+        const tasks = Object.values(s.tasks).filter(t => t.kind === 'review' && t.test === q.id);
+        if (tasks.length !== 1 || tasks[0].created !== measured || (tasks[0].state === 'busy') !== (accepted !== undefined)) {
+          bad.push(`испытание ${q.id}: потеряна задача передачи`);
+        }
+      } else if (q.state !== 'done' || accepted === undefined) bad.push(`испытание ${q.id}: неверная передача`);
+    }
     if (q.state === 'run' && !q.inst) bad.push(`испытание ${q.id}: прибор работает, а прибора нет`);
     if ((q.state === 'review' || q.state === 'done') && q.result === undefined) bad.push(`испытание ${q.id}: ${q.state} без результата`);
     if (q.state === 'done' && (q.pass === undefined || !q.checker || q.checker === q.by)) bad.push(`испытание ${q.id}: результат без проверки вторым лицом`);

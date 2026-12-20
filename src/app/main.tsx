@@ -128,6 +128,7 @@ const actions: Actions = {
   unwatch: later('unwatch'),
   setLabTab: later('setLabTab'),
   setLabChart: later('setLabChart'),
+  passReview: later('passReview'),
   rush: later('rush'),
   overtime: later('overtime'),
   waste: later('waste'),

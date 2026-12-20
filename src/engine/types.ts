@@ -11,7 +11,7 @@ import type { Ymd } from './core/calendar';
 import type { RngState } from './core/rng';
 
 /** Версия схемы сохранения. Изменился формат — шаг миграции (src/engine/save.ts) и образец в тестах. */
-export const SCHEMA = 60;
+export const SCHEMA = 61;
 /** Общий срок прогноза и разбора исполнения в кампании. */
 export const PLAN_DAYS = 14;
 
@@ -160,6 +160,8 @@ export interface LabTest {
   /** когда аналитик начал подготовку пробы (Б6б): запись для задания на сутки, правила её не читают */
   started?: number;
   checker?: string;
+  /** Передана исходная задача второй проверки. Время измерения — момент создания задачи. */
+  transfer?: { measured: number; at: number; by: 'player' | 'auto'; until: number; accepted?: number };
   /** измерено, доли 1/10 000; окно видит его, когда испытание `done` */
   result?: number;
   /** в пределах спецификации — после проверки */
@@ -341,11 +343,23 @@ export interface Investigation {
 
 // ---------------------------------------------------------------- производство
 
+export interface RoomReading {
+  at: number;
+  phase?: RoomPhase;
+  batch?: string;
+  operator?: string;
+  job?: TaskKind;
+  /** Учебная запись сценария. При пропуске новых значений нет. */
+  sample?: { temp10: number; humidity: number; pressure: number };
+}
+
 /**
  * Помещение: чисто, занято серией или грязно (геймдизайн, §5.5). Чистота — у помещения целиком: уборка убирает и
  * оборудование в нём.
  */
 export interface Room {
+  readings?: RoomReading[];
+  changes?: { at: number; phase: RoomPhase; batch?: string }[];
   id: string;
   type: string;
   status: 'clean' | 'busy' | 'dirty';
@@ -2558,6 +2572,7 @@ export type Command =
   /** заменить узел машины вне отказа — как только машина свободна */
   | { kind: 'maintain'; machine: string; part: string }
   /** поднять пробу партии (3г): её задачи лаборатории — выше, и те, что появятся позже */
+  | { kind: 'passReview'; test: string; person?: string }
   | { kind: 'rush'; lot: string; by?: string }
   /** новый срок «не раньше» задания на серию, которое ещё не начало комплектовку (3д): игровые секунды */
   | { kind: 'shift'; batch: string; notBefore: number; by?: string }
@@ -2980,6 +2995,9 @@ export type Notice =
   | { kind: 'materialLate'; batch: string; code: string; pack?: true; short: { material: Id; qty: number }[] }
   | { kind: 'repaired'; machine: string; part: string; planned: boolean }
   /** потерял допуск (Б3б): срок записи кончился или ввели редакцию, которой его не учили; роль и номер — для слов */
+  | { kind: 'qualDue'; person: string; tab: number; docs: string[]; until: number }
+  | { kind: 'roomSignal'; room: string; state: 'missing' | 'outside' | 'back' | 'normal' }
+  | { kind: 'reviewPassed'; test: string; until: number }
   | { kind: 'qualLost'; person: string; role: Id; tab: number; doc: string }
   /** срок квалификации или калибровки (поверки) актива вышел, новой записи нет (Б3в): актив не работает; номер — для слов */
   | { kind: 'assetExpired'; asset: string; family: AssetFamily; type: Id; inv: number; work: 'qual' | 'cal' }

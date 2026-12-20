@@ -741,6 +741,9 @@ export class Game {
       : n.kind === 'invStep' ? T.notices.invStep
       : n.kind === 'concluded' ? T.notices.concluded(n.fate)
       : n.kind === 'assessed' ? T.notices.assessed(n.verdict, n.code)
+      : n.kind === 'roomSignal' ? (T.roomTypes as Record<string, string>)[n.room] + ' · ' + T.handover[n.state]
+      : n.kind === 'reviewPassed' ? T.handover.passed(n.test, whenText(this.store.get().start, n.until))
+      : n.kind === 'qualDue' ? T.handover.due(n.tab, n.docs.join(', '), dayText(n.until))
       : n.kind === 'qualLost' ? T.notices.qualLost(named(this.db.roles[n.role]?.name, n.role), n.tab, n.doc)
       : n.kind === 'rostered'
         ? n.cancel
@@ -1133,6 +1136,7 @@ export class Game {
       if ('inv' in g) this.actions.openInv(g.inv);
       else if ('journal' in g) this.actions.openJournal(g.journal);
       else if ('thing' in g) this.actions.show(g.thing);
+      else if (g.panel === 'shift') this.actions.showShift(0, g.watch);
       else if (g.panel === 'gantt') {
         if (!this.store.get().gantt.open) this.actions.toggleGantt();
       } else if (g.panel === 'lab') {
@@ -1847,10 +1851,10 @@ export class Game {
       this.sendViews();
       this.seenLetters();
     },
-    showShift: shift => {
+    showShift: (shift, watch) => {
       if (this.store.get().morning.open) this.actions.closeMorning(false);
       const n = this.store.get().now;
-      this.store.set({ ...this.rightClosed('now'), now: { ...n, open: true, shift } });
+      this.store.set({ ...this.rightClosed('now'), now: { ...n, open: true, shift, watch } });
       this.sendViews();
     },
     toggleNow: () => {
@@ -1909,6 +1913,7 @@ export class Game {
       this.store.set({ lab: { ...this.store.get().lab, of: { test, ...(product ? { product } : {}) } } });
       this.sendViews();
     },
+    passReview: (test, person) => this.client.command({ kind: 'passReview', test, person }),
     rush: lot => {
       this.store.set({ lab: { ...this.store.get().lab, rush: undefined } });
       this.client.command({ kind: 'rush', lot, by: 'player' });

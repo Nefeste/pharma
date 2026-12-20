@@ -60,6 +60,9 @@ export function trainDay(db: ContentDb, s: PlantState, notices: Notice[]) {
       // принятый сегодня (Б4в) допуска и не имел — терять нечего
       if (knows(db, p, code, day - 1) && !knows(db, p, code, day)) notices.push({ kind: 'qualLost', person: p.id, role: p.role, tab: p.tab, doc: code });
     }
+    const until = day + db.scenarios[s.scenario].training.ahead;
+    const docs = rowsOf(db, p).filter(code => p.train[code]?.until === until && knows(db, p, code, day));
+    if (docs.length) notices.push({ kind: 'qualDue', person: p.id, tab: p.tab, docs, until });
     study(db, s, p, day, open);
   }
 }

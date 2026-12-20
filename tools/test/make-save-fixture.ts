@@ -90,6 +90,16 @@ import { pendingOf } from '../../src/engine/shifts';
 import { SCHEMA } from '../../src/engine/types';
 import { calOf } from '../../src/engine/workdays';
 
+// Схема 61 — передача после выходных до выхода дневной смены.
+if ((SCHEMA as number) === 61) {
+  const s = newPlant(db, { scenario: 'scn.c1' });
+  const test = Object.values(s.tasks).find(t => t.kind === 'review' && t.state === 'open')!.test!;
+  apply(db, s, { kind: 'passReview', test });
+  if (!s.tests[test].transfer) throw new Error('Проверка не передана');
+  writeFileSync(new URL(`./fixtures/save-v${SCHEMA}.json`, import.meta.url), `${toSave(s)}\n`);
+  process.exit(0);
+}
+
 // Схема 60 — смена с измеренным составом у машин.
 if ((SCHEMA as number) === 60) {
   const s = newPlant(db, { scenario: 'scn.c1' });

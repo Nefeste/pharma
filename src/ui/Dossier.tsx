@@ -1,3 +1,4 @@
+import { ReviewRow } from './Handover';
 // Досье серии (Б1д; docs/specs/2026-10-vertical-slice.md, «Б1д»; геймдизайн, §18): большое окно поверх остальных с вопросом
 // в заголовке — из чего сделана серия и кто её делал. Шапка, «Отвешено», стадии, упаковка, отклонения и решения — запись
 // по производству и запись по упаковке серии (GMP ЕАЭС, ч. I, пп. 4.20, 4.21). Каждая строка ведёт к вещи: партия — к её
@@ -505,6 +506,10 @@ export function Dossier({ hud, actions }: { hud: Hud; actions: Actions }) {
             </ol>
           </div>
           {v.pack ? <Pack p={v.pack} start={start} actions={actions} /> : null}
+          {v.transfers && <div className="dsec" data-test="dossier-transfers">
+            <div className="msec">{T.handover.log}</div>
+            {v.transfers.map(r => <ReviewRow dossier key={r.id} r={r} hud={hud} actions={actions}/>)}
+          </div>}
           <Decisions review={review} v={v} start={start} actions={actions} />
           <WhoList rows={v.who} start={start} actions={actions} />
           </div>

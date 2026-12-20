@@ -16,6 +16,7 @@ import { rankOf, stageRoom, unitsFor } from '../engine/route';
 import { roomDown } from '../engine/site/down';
 import { unitsOfLot } from '../engine/stock';
 import type { Batch, BatchStatus, Deviation, EditPrice, KitLine, LotStatus, PackJob, PlantState, Recon } from '../engine/types';
+import { reviews } from './handover';
 import { whoBatch, type WhoRow } from './journal';
 import { wastedAt } from './waste';
 
@@ -155,6 +156,7 @@ export interface PackDossier {
 
 export interface DossierView {
   history?: StageHistory;
+  transfers?: ReturnType<typeof reviews>;
   view: 'dossier';
   batch: number;
   /** серии больше нет в учёте завода */
@@ -349,6 +351,8 @@ export function dossierView(db: ContentDb, s: PlantState, q: DossierQuery): Doss
   if (b.pack) view.pack = packOf(db, s, b, b.pack);
   const who = whoBatch(s, b, db);
   if (who.length > 0) view.who = who;
+  const transfers = reviews(db, s, b.id).filter(r => r.passed !== undefined);
+  if (transfers.length) view.transfers = transfers;
   if (q.history) view.history = stageHistory(db, s, b, stages, running, devs, q.history);
   return view;
 }

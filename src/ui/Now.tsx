@@ -110,7 +110,7 @@ export function Now({ hud, actions }: { hud: Hud; actions: Actions }) {
   const body = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLElement>(null);
   useLayoutEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
-  useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [dept, hud.now.shift]);
+  useLayoutEffect(() => { if (body.current) body.current.scrollTop = 0; }, [dept, hud.now.shift, hud.now.watch]);
   const rows = v?.rows ?? [];
   const groups = NOW_DEPTS.map(id => ({ id, rows: rows.filter(r => r.dept === id) }));
   return (

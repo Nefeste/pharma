@@ -671,6 +671,15 @@ function roomsStep(db: ContentDb, s: PlantState) {
     if (ph === room.phase) continue;
     roomSpan(s, room);
     room.phase = ph;
+    // Отдельно от почасовых срезов потерь. Храним только реальные смены состояния.
+    if (s.scenario !== 'scn.proto') {
+      const sc = db.scenarios[s.scenario];
+      if (s.t > sc.warm + sc.start.hour * HOUR) {
+        const changes = room.changes ??= [];
+        changes.push({ at: s.t, phase: ph, ...(b && { batch: b }) });
+        if (changes.length > 12) changes.shift();
+      }
+    }
   }
 }
 

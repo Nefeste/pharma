@@ -33,6 +33,7 @@ import { rosterCommand, rosterDay } from './shifts';
 import { concludeCommand, invDone, investigateCommand, invStep, newIncident } from './investigation';
 import { trimJournal } from './journal';
 import { kpiHour, newKpi } from './kpi';
+import { handoverHour, passReview } from './handover';
 import { labDone, runDone, rushCommand, startSampling } from './lab';
 import { chooseStop } from './stops';
 import { leanHour, leanStep, newLoss } from './lean';
@@ -308,6 +309,11 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
       const notices: Notice[] = [];
       maintainCommand(db, s, cmd, notices);
       steps(db, s, notices);
+      return notices;
+    }
+    case 'passReview': {
+      const notices = passReview(db, s, cmd.test, cmd.person);
+      if (notices[0]?.kind !== 'refused') steps(db, s, notices);
       return notices;
     }
     case 'rush': {
@@ -720,6 +726,7 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
       mesHour(db, s);
       lineHour(db, s, notices);
       leanHour(db, s);
+      handoverHour(db, s, notices);
       // показатели руководителей (Б5ж): в полночь — срез суток, на 1-е — итог прошлого месяца; после учёта потерь часа
       kpiHour(db, s);
       // прогноз продаж (Б6в): в 00:00 1-го числа — после итога месяца, по которому показатель меряет прошлый прогноз

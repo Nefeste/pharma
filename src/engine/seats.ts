@@ -23,6 +23,7 @@ export const OWNER: Partial<Record<Command['kind'], SeatId>> = {
   sop: 'production',
   pack: 'production',
   maintain: 'production',
+  passReview: 'quality',
   rush: 'quality',
   release: 'quality',
   investigate: 'quality',

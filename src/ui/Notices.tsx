@@ -10,7 +10,7 @@ function where(go: Go) {
   if ('inv' in go) return T.inv.button;
   if ('journal' in go) return T.journal.button;
   return {
-    morning: T.top.latestMeeting, letters: T.letters.button, gantt: T.gantt.button,
+    shift: T.shiftDesk.tab, morning: T.top.latestMeeting, letters: T.letters.button, gantt: T.gantt.button,
     lab: T.lab.button, ref: T.ref.button, policies: T.policies.button,
     portfolio: T.project.button, sop: T.sop.button,
   }[go.panel];

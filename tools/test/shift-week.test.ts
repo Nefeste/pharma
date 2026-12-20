@@ -3,7 +3,7 @@ import { db } from '../../src/content';
 import { DAY, HOUR } from '../../src/engine/core/calendar';
 import { apply } from '../../src/engine/engine';
 import { fromSave, toSave } from '../../src/engine/save';
-import type { PlantState } from '../../src/engine/types';
+import { type PlantState, SCHEMA } from '../../src/engine/types';
 import { shiftWeekView } from '../../src/sim/shiftWeek';
 import { viewOf } from '../../src/sim/views';
 import { floorLines } from '../../src/sim/floor';
@@ -97,7 +97,7 @@ test('не хватает оператора для второй работы, �
 
 test('схема 59 оставляет прочерк у старых и уже начатых смен', async () => {
   const s = await plant(59);
-  expect(s.schema).toBe(60);
+  expect(s.schema).toBe(SCHEMA);
   const from = s.t;
   apply(db, s, { kind: 'advance', seconds: DAY + 9 * HOUR });
   const { shifts } = week(s);

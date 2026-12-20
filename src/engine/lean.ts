@@ -644,6 +644,13 @@ export function roomsOf(plan: PlantPlan): RoomsOf {
 }
 
 /** Задачи уборки и наладки помещения: мойка оборудования, уборка помещения, переналадка, очистка линии и её проверка. */
+function packingHere(s: PlantState, id: string) {
+  const job = s.batches[id]?.pack;
+  if (job?.state !== 'running') return false;
+  const stop = s.lines[job.line]?.environment;
+  return !stop || stop.restored !== undefined;
+}
+
 const PREP: ReadonlySet<TaskKind> = new Set(['clean', 'roomClean', 'changeover', 'clearance', 'clearCheck']);
 
 /** Пустое время помещения за сутки. */
@@ -667,10 +674,19 @@ function roomsStep(db: ContentDb, s: PlantState) {
   for (const id of of.rooms) {
     const room = s.rooms[id];
     const b = room.batch;
-    const ph: RoomPhase = b && (staged.has(b) || s.batches[b]?.pack?.state === 'running') ? 'work' : prep.has(id) ? 'clean' : b ? 'held' : room.status === 'dirty' ? 'dirty' : 'free';
+    const ph: RoomPhase = b && (staged.has(b) || packingHere(s, b)) ? 'work' : prep.has(id) ? 'clean' : b ? 'held' : room.status === 'dirty' ? 'dirty' : 'free';
     if (ph === room.phase) continue;
     roomSpan(s, room);
     room.phase = ph;
+    // Отдельно от почасовых срезов потерь. Храним только реальные смены состояния.
+    if (s.scenario !== 'scn.proto') {
+      const sc = db.scenarios[s.scenario];
+      if (s.t > sc.warm + sc.start.hour * HOUR) {
+        const changes = room.changes ??= [];
+        changes.push({ at: s.t, phase: ph, ...(b && { batch: b }) });
+        if (changes.length > 12) changes.shift();
+      }
+    }
   }
 }
 

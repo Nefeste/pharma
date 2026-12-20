@@ -10,7 +10,8 @@ test('директор на планёрках второго и восьмог�
   expect(letter.code).toBe('PA0090927');
   expect(delegate.week.date).toEqual({ y: 2027, m: 9, d: 20 });
   expect(delegate.week.sec).toBe(MORNING);
-  expect(delegate.week.released).toBe(5);
+  // В первой смене остановка упаковки с 13 до 15 часов. Без вмешательства теряем одну серию к планёрке.
+  expect(delegate.week.released).toBe(4);
   expect(delegate.week.target).toBe(12);
   expect(delegate.entries).toHaveLength(1);
   for (const branch of [delegate, release, hold, resume]) {
@@ -23,7 +24,7 @@ test('директор на планёрках второго и восьмог�
   expect(release.week).toEqual(delegate.week);
   expect(hold.entries).toEqual([]);
   expect(hold.week.held).toContain(letter.code);
-  expect(hold.week.released).toBe(4);
+  expect(hold.week.released).toBe(3);
   expect(resume.tomorrow).toEqual(hold.tomorrow);
   expect(resume.tomorrow.held).toContain(letter.code);
   expect(resume.entries[0].t).toBeGreaterThan(resume.tomorrow.session.to);

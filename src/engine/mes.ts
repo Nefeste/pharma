@@ -854,6 +854,7 @@ export function deviate(s: PlantState, notices: Notice[], d: Omit<Deviation, 'id
   reclass(s, dev);
   defect(s, 'deviations');
   notices.push({ kind: 'deviation', id: dev.id, what: dev.kind, code: dev.batch ? batchNo(s.batches[dev.batch].code) : '', cls: dev.cls });
+  return dev.id;
 }
 
 /** Что сделала задача производства, когда кончилась. Не задача производства — `false`. */

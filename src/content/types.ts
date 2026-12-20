@@ -1447,7 +1447,7 @@ export interface CapaAction {
   does: CapaDoes;
   head?: CapaHead;
   causes?: CauseClass[];
-  kinds?: ('oos' | 'ipc' | 'param' | 'yield' | 'recon')[];
+  kinds?: ('oos' | 'ipc' | 'param' | 'yield' | 'recon' | 'environment')[];
   rule?: number;
   source: string[];
   review: Review;

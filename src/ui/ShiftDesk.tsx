@@ -2,6 +2,8 @@ import { HOUR, momentOf } from '../engine/core/calendar';
 import { clock, durText, named, num, pctText, T, whenText } from '../i18n';
 import type { FloorBoard } from '../sim/floor';
 import type { NowView } from '../sim/now';
+import { RoomEventCard } from './RoomEventCard';
+import { Handover } from './Handover';
 import { LineStop } from './LineStop';
 import { db } from './db';
 import type { Actions, Hud } from './store';
@@ -60,6 +62,9 @@ export function ShiftDesk({ v, hud, actions }: { v: Shift; hud: Hud; actions: Ac
       <button type="button" data-test="shift-compare" onClick={() => actions.openKpi(undefined, line.n)}>{T.shiftWeek.compare}</button>
       <span>{when(v.at)}</span>
     </div>
+    {line.environment && (line.environment.restored === undefined || hud.now.watch === 'room') &&
+      <RoomEventCard row={line.environment} hud={hud} actions={actions}/>}
+    <Handover key={line.n} v={v} room={line.room} hud={hud} actions={actions}/>
     {ongoing.map(card)}
     <section className="shift-summary">
       <div className="shift-cap">

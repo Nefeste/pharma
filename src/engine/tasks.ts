@@ -289,9 +289,7 @@ function crewWork(db: ContentDb, s: PlantState, people: readonly Person[], at: n
   return Math.max(1, Math.min(...people.map(p => shiftEnd(db, s, p)!)) - at);
 }
 
-/** Раздать открытые задачи — в их порядке, пока хватает людей, техники и приборов; не досталась — запомнить почему. */
-export function dispatch(db: ContentDb, s: PlantState) {
-  if (s.open.length === 0) return;
+function passOf(db: ContentDb, s: PlantState): Pass {
   const plan = planOf(db, s.plan);
   const at = new Map<string, Point>();
   const where = (p: Person) => {
@@ -302,10 +300,40 @@ export function dispatch(db: ContentDb, s: PlantState) {
   const day = momentOf(s.start, s.t).day;
   const people = Object.values(s.people);
   const cover = coversOn(s, day, people);
-  const x: Pass = { plan, day, people, where, cover, crews: new Map(), lists: listsFor(s, people, cover), ends: new Map(), down: downOf(db, s) };
+  return { plan, day, people, where, cover, crews: new Map(), lists: listsFor(s, people, cover), ends: new Map(), down: downOf(db, s) };
+}
+
+// Для выбора проверяющего те же исключения, часы с дорогой и доступность помещения, что при раздаче.
+export function reviewPool(db: ContentDb, s: PlantState, t: Task) {
+  const x = passOf(db, s);
+  const eligible = crewOf(x, t.roles).people.filter(p => !t.not?.includes(p.id) && onShift(db, s, x, p));
+  const need = needOf(db, s, t);
+  const qualified = eligible.filter(p => admitted(db, p, need, x.day));
+  const free = qualified.filter(p => !p.task);
+  const down = taskRooms(db, x.plan, s, t).some(id => x.down.rooms.has(id));
+  const ready = down ? [] : free.filter(p => fitsAll(db, s, x, t, [p], undefined, undefined));
+  return { ready, on: eligible.length, qualified: qualified.length,
+    why: down ? 'down' : !eligible.length ? 'shift' : !qualified.length ? 'qual' :
+      !free.length ? 'people' : !ready.length ? 'hours' : 'ready' } as const;
+}
+
+export function acceptReview(db: ContentDb, s: PlantState, t: Task, person: string) {
+  if (t.kind !== 'review' || t.state !== 'open' || !s.open.includes(t.id)) return false;
+  const p = reviewPool(db, s, t).ready.find(p => p.id === person);
+  if (!p) return false;
+  start(db, s, planOf(db, s.plan), t, [p], undefined, undefined, undefined);
+  s.open.splice(s.open.indexOf(t.id), 1);
+  return true;
+}
+
+/** Раздать открытые задачи — в их порядке, пока хватает людей, техники и приборов; не досталась — запомнить почему. */
+export function dispatch(db: ContentDb, s: PlantState) {
+  if (s.open.length === 0) return;
+  const x = passOf(db, s);
   for (const id of [...s.open]) {
     const t = s.tasks[id];
-    const why = assign(db, s, x, t);
+    const transfer = t.kind === 'review' ? s.tests[t.test!]?.transfer : undefined;
+    const why = transfer?.by === 'player' && transfer.until > s.t ? 'shift' : assign(db, s, x, t);
     if (why === undefined) s.open.splice(s.open.indexOf(id), 1);
     else {
       if (why !== 'qual') delete t.lack;
@@ -432,6 +460,13 @@ function downBy(s: PlantState, x: Pass, t: Task, from: Point, level: number, mov
 /** Назначить задачу; не вышло — причина: прибор, техника, место назначения, люди, допуск, актив. */
 function assign(db: ContentDb, s: PlantState, x: Pass, t: Task): WaitCause | undefined {
   const plan = x.plan;
+  if (t.kind === 'stage') {
+    const room = s.batches[t.batch!].room;
+    if (room && s.rooms[room]?.climate?.hold) {
+      t.unfit = room;
+      return 'down';
+    }
+  }
   // помещение работы не работает (Б7б): задача ждёт, пока оно снова работает, и называет его; монтаж и квалификация
   // единицы (Б7в) идут и в закрытом помещении — его закрыли ради них
   if (x.down.rooms.size > 0 && t.kind !== 'mount' && t.kind !== 'qualify') {
@@ -582,6 +617,10 @@ function timesOf(db: ContentDb, s: PlantState, plan: PlantPlan, t: Task, pos: re
 
 function start(db: ContentDb, s: PlantState, plan: PlantPlan, t: Task, people: Person[], v: Vehicle | undefined, to: string | undefined, inst: Instrument | undefined) {
   const from = pointOf(plan, s, t.from);
+  if (t.kind === 'review') {
+    const transfer = s.tests[t.test!]?.transfer;
+    if (transfer) transfer.accepted = s.t;
+  }
   waitEnd(db, s, t);
   delete t.lack;
   delete t.unfit;

@@ -33,6 +33,9 @@ import { rosterCommand, rosterDay } from './shifts';
 import { concludeCommand, invDone, investigateCommand, invStep, newIncident } from './investigation';
 import { trimJournal } from './journal';
 import { kpiHour, newKpi } from './kpi';
+import { CLIMATE_STEP } from './climate';
+import { environmentMorning, roomCheck, roomChoice, roomHour, ventilation } from './environment';
+import { handoverHour, passReview } from './handover';
 import { labDone, runDone, rushCommand, startSampling } from './lab';
 import { chooseStop } from './stops';
 import { leanHour, leanStep, newLoss } from './lean';
@@ -310,12 +313,21 @@ function command(db: ContentDb, s: PlantState, cmd: Command, more?: More): Notic
       steps(db, s, notices);
       return notices;
     }
+    case 'passReview': {
+      const notices = passReview(db, s, cmd.test, cmd.person);
+      if (notices[0]?.kind !== 'refused') steps(db, s, notices);
+      return notices;
+    }
     case 'rush': {
       const notices: Notice[] = [];
       rushCommand(s, cmd, notices);
       steps(db, s, notices);
       return notices;
     }
+    case 'ventilation':
+      return ventilation(db, s, cmd);
+    case 'roomChoice':
+      return roomChoice(s, cmd);
     case 'stopChoice': {
       if (!chooseStop(s, cmd.stop, cmd.choice)) return [{ kind: 'refused', cmd: cmd.kind, why: 'planChanged' }];
       const notices: Notice[] = [];
@@ -635,6 +647,22 @@ export function catchUp(db: ContentDb, s: PlantState, more?: More): Notice[] {
     const review = s.planning.executions?.[0];
     if (review && !review.closed && target >= review.until && (next === undefined || next > review.until))
       closeExecution(liveOf(db, s.portfolio?.docs), s, review);
+    // Между часовыми событиями — фиксированные границы модели. Не добавляем
+    // событий в очередь и не раздаём задачи повторно при обычном замере.
+    const tick = s.t - s.t % CLIMATE_STEP + CLIMATE_STEP;
+    if (tick % HOUR && tick <= target && (next === undefined || tick <= next)) {
+      s.t = tick;
+      const k = notices.length;
+      const live = liveOf(db, s.portfolio?.docs);
+      roomHour(live, s, notices);
+      if (notices.length > k) {
+        steps(live, s, notices);
+        chronicleStep(live, s, notices, k);
+        if (s.heads.letters) lettersStep(live, s, notices, k);
+        if (more && !more(notices)) return notices;
+      }
+      continue;
+    }
     if (next === undefined || next > target) break;
     const due = popDue(s.agenda, target)!;
     s.t = Math.max(s.t, due.t);
@@ -680,6 +708,7 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
       s.day++;
       // сменно-суточное задание (Б6б): итог вчерашнего и строки на сутки — до планёрки, которую это событие открывает
       dailyMorning(db, s);
+      environmentMorning(s);
       notices.push({ kind: 'morning', day: s.day });
       schedule(s.agenda, s.t + DAY, { kind: 'morning' });
       return;
@@ -720,6 +749,8 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
       mesHour(db, s);
       lineHour(db, s, notices);
       leanHour(db, s);
+      handoverHour(db, s, notices);
+      roomHour(db, s, notices);
       // показатели руководителей (Б5ж): в полночь — срез суток, на 1-е — итог прошлого месяца; после учёта потерь часа
       kpiHour(db, s);
       // прогноз продаж (Б6в): в 00:00 1-го числа — после итога месяца, по которому показатель меряет прошлый прогноз
@@ -777,6 +808,10 @@ function handle(db: ContentDb, s: PlantState, ev: PlantEvent, notices: Notice[])
     case 'batch':
       mesStep(db, s);
       settle(db, s, notices);
+      return;
+    case 'roomCheck':
+      roomCheck(db, s, ev, notices);
+      steps(db, s, notices);
       return;
     case 'line':
       lineEvent(db, s, ev.id, ev.v, notices);

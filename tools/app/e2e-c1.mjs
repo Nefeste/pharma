@@ -254,11 +254,13 @@ export async function c1WeekPart({ browser, port, out, ok, fail, errors, request
     const error = await page.evaluate(json => window.__game.client.load(json), save);
     if (error) throw new Error(error);
     await ui('until-morning').click();
-    await ui('morning-held').waitFor();
+    // Директор удержал PA0090927, а PA0100927 ждёт оценки условий упаковки.
+    const held = ui('morning-held');
+    const row = held.filter({ hasText: 'PA0090927' });
+    await row.waitFor();
+    await held.filter({ hasText: 'PA0100927' }).waitFor();
     const when = await s.clock();
     if (!/20 сентября 2027 08:00/.test(when)) throw new Error(when);
-    const row = ui('morning-held');
-    if (!(await row.innerText()).includes('PA0090927')) throw new Error(await row.innerText());
     await row.scrollIntoViewIfNeeded();
     await shot('held');
     await row.locator('[data-test=lever-batch] button').click();
@@ -268,9 +270,9 @@ export async function c1WeekPart({ browser, port, out, ok, fail, errors, request
     await page.keyboard.press('Escape');
     await ui('goals-open').click();
     const goal = page.locator('[data-goal=released] progress');
-    if (await goal.getAttribute('value') !== '4' || await goal.getAttribute('max') !== '12') throw new Error('Цель выпуска');
+    if (await goal.getAttribute('value') !== '3' || await goal.getAttribute('max') !== '12') throw new Error('Цель выпуска');
     await shot('goals');
-    ok('Планёрка 20 сентября, удержанная PA0090927, повторное решение доступно, выпуск 4 из 12');
+    ok('Планёрка 20 сентября, удержанная PA0090927, повторное решение доступно, выпуск 3 из 12');
   } catch (error) {
     await shot('error');
     fail(String(error));

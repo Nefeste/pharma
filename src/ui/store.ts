@@ -15,7 +15,7 @@ import type { Cue, Layer as SoundLayer } from '../app/sound';
 import type { Dept, HeadId, Id, OvertimeMode, Plant, SeatId } from '../content/types';
 import { DAY, type Ymd } from '../engine/core/calendar';
 import { PLAN_DAYS } from '../engine/types';
-import type { Command, StopKey, DeptMode, ForkOpt, Head, PolicyValue, RecoveryPlan, Via } from '../engine/types';
+import type { Command, DeptMode, EnvironmentAction, StopKey, ForkOpt, Head, PolicyValue, RecoveryPlan, Via } from '../engine/types';
 import type { PlanImpact, RunSum } from '../engine/plan/run';
 import type { Change, RouteChange } from '../engine/plan/schedule';
 import type { Lang } from '../i18n';
@@ -124,7 +124,7 @@ export interface Hud {
   /** панель лаборатории (3г): открыта ли, вкладка; очередь и контрольная карта средней массы */
   lab: { rush?: RushResult; target?: Extract<LetterGo, { panel: 'lab' }>['target']; loadId?: number; open: boolean; tab: 'queue' | 'chart'; view?: LabView; chart?: ChartView; of?: { test: Id; product?: Id } };
   /** «Сейчас» (Б1б): открыта ли панель; вид — и при закрытой, пока открыта карточка или игрок смотрит работу */
-  now: { open: boolean; shift?: number; view?: NowView };
+  now: { open: boolean; shift?: number; room?: string; watch?: 'room' | 'due' | 'review'; view?: NowView };
   /**
    * журнал решений (Б5а): открыт ли; отбор по посту и автору; страница; запись, на которой открыли («Почему?»), — она
    * раскрыта; вид
@@ -413,7 +413,7 @@ export interface Actions {
   toggleLab(): void;
   /** «Сейчас»: открыть или закрыть (N) */
   toggleNow(): void;
-  showShift(line?: number): void;
+  showShift(line?: number, watch?: Hud['now']['watch'], room?: string): void;
   /**
    * журнал решений (Б5а): открыть или закрыть (J); открыть на записи — «Почему?» в карточке и на планёрке; отбор по посту и
    * автору, страница
@@ -434,6 +434,7 @@ export interface Actions {
   setLabTab(tab: 'queue' | 'chart'): void;
   /** карта лаборатории: методика и у испытания балка — продукт (Д1) */
   setLabChart(test: Id, product?: Id): void;
+  passReview(test: string, person?: string): void;
   rush(lot: string): void;
   /** политика отдела «Сверхурочные» (Б4а) — команда `overtime` */
   overtime(dept: Dept, mode: OvertimeMode): void;
@@ -579,6 +580,8 @@ export interface Actions {
   /** задания на серию (Б6а): вкладка окна расписания, отбор списка, «Отменить» в черновике, отмена из карточки */
   ganttTab(tab?: Hud['gantt']['tab']): void;
   reviewExecution(): void;
+  ventilation(room: string, eco: boolean): void;
+  roomChoice(line: string, at: number, action: EnvironmentAction): void;
   stopChoice(stop: StopKey, choice: 'keep' | 'priority'): void;
   recoverNotice(id: number | StopKey): void;
   recoverBatch(batch: string): void;

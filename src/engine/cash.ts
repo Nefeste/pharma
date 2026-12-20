@@ -66,6 +66,16 @@ export function addEnergy(s: PlantState, w: number, sec: number) {
 /** Помещения склада: их свет и холод — в постоянной базе плана. */
 const WAREHOUSE = new Set(['warehouse', 'cold', 'rejected']);
 
+export function ventilationWatts(plant: ReturnType<typeof planOf>['plant'], r: typeof plant.rooms[number]) {
+  return Math.floor(((r.rect[2] - 200) * (r.rect[3] - 200) * plant.energy.hvac[r.grade]) / 10000);
+}
+
+export function accrueBase(db: ContentDb, s: PlantState) {
+  const e = s.cash.energy;
+  addEnergy(s, baseLoad(db, s), s.t - e.at);
+  e.at = s.t;
+}
+
 /** Мощность, которая работает круглые сутки: вентиляция по площади помещений и их классу и постоянная база, Вт. */
 export function baseLoad(db: ContentDb, s: PlantState): number {
   const plant = planOf(db, s.plan).plant;
@@ -74,7 +84,8 @@ export function baseLoad(db: ContentDb, s: PlantState): number {
   // отклонённым — в постоянной базе (docs/specs/2026-10-view.md, 2а)
   for (const r of plant.rooms) {
     if (WAREHOUSE.has(r.type)) continue;
-    w += Math.floor(((r.rect[2] - 200) * (r.rect[3] - 200) * plant.energy.hvac[r.grade]) / 10000);
+    const watts = ventilationWatts(plant, r);
+    w += watts - (s.rooms[r.id]?.climate?.eco ? Math.floor(watts / 4) : 0);
   }
   return w;
 }
@@ -107,8 +118,7 @@ function midnight(db: ContentDb, s: PlantState, z: number) {
   const cal = calOf(db, s);
   const c = s.cash;
   // с прошлой полуночи (или с начала партии): вентиляция и база
-  addEnergy(s, baseLoad(db, s), s.t - c.energy.at);
-  c.energy.at = s.t;
+  accrueBase(db, s);
   // проценты по кредитной линии — на минус кассы за сутки (ст. 850 ГК РФ)
   if (c.balance < 0) c.interest += Math.floor((-c.balance * (pr.key + sc.credit.spread)) / (365 * P));
   const date = civilFromDays(z);

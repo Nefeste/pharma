@@ -90,6 +90,38 @@ import { pendingOf } from '../../src/engine/shifts';
 import { SCHEMA } from '../../src/engine/types';
 import { calOf } from '../../src/engine/workdays';
 
+// Схема 63 — режим экономии, перед первым выходом перепада за ориентир.
+if ((SCHEMA as number) === 63) {
+  const s = newPlant(db, { scenario: 'scn.c1' });
+  apply(db, s, { kind: 'advance', seconds: HOUR });
+  apply(db, s, { kind: 'ventilation', room: 'packaging', eco: true });
+  apply(db, s, { kind: 'advance', seconds: HOUR / 4 });
+  if (!s.rooms.packaging.climate?.eco) throw new Error('Не включён экономичный режим');
+  writeFileSync(new URL(`./fixtures/save-v${SCHEMA}.json`, import.meta.url), `${toSave(s)}\n`);
+  process.exit(0);
+}
+
+// Схема 62 — оплачено ускоренное восстановление, ждём контрольный замер.
+if ((SCHEMA as number) === 62) {
+  const s = newPlant(db, { scenario: 'scn.c1' });
+  apply(db, s, { kind: 'advance', seconds: 6 * HOUR });
+  const line = Object.values(s.lines).find(l => l.environment)!;
+  apply(db, s, { kind: 'roomChoice', line: line.id, at: s.t, action: 'urgent' });
+  if (!line.environment?.choice) throw new Error('Нет решения по помещению');
+  writeFileSync(new URL(`./fixtures/save-v${SCHEMA}.json`, import.meta.url), `${toSave(s)}\n`);
+  process.exit(0);
+}
+
+// Схема 61 — передача после выходных до выхода дневной смены.
+if ((SCHEMA as number) === 61) {
+  const s = newPlant(db, { scenario: 'scn.c1' });
+  const test = Object.values(s.tasks).find(t => t.kind === 'review' && t.state === 'open')!.test!;
+  apply(db, s, { kind: 'passReview', test });
+  if (!s.tests[test].transfer) throw new Error('Проверка не передана');
+  writeFileSync(new URL(`./fixtures/save-v${SCHEMA}.json`, import.meta.url), `${toSave(s)}\n`);
+  process.exit(0);
+}
+
 // Схема 60 — смена с измеренным составом у машин.
 if ((SCHEMA as number) === 60) {
   const s = newPlant(db, { scenario: 'scn.c1' });

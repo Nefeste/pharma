@@ -170,6 +170,18 @@ export function check(db: ContentDb, s: PlantState): string[] {
       if (!s.investigations[q.inv]?.runs.some(r => r.test === q.id)) bad.push(`испытание ${q.id}: расследование ${q.inv} его не знает`);
     } else if (!s.samples[q.sample]?.tests.includes(q.id)) bad.push(`испытание ${q.id}: пробы ${q.sample} его не знают`);
     if (q.inst && (q.state === 'prep' || q.state === 'run') && s.instruments[q.inst]?.test !== q.id) bad.push(`испытание ${q.id}: прибор ${q.inst} занят другим`);
+    if (q.transfer) {
+      const { measured, at, until, accepted } = q.transfer;
+      if (measured > at || at > s.t || at >= until || (accepted !== undefined && (accepted < at || accepted > (q.done ?? s.t)))) {
+        bad.push(`испытание ${q.id}: порядок времени передачи`);
+      }
+      if (q.state === 'review') {
+        const tasks = Object.values(s.tasks).filter(t => t.kind === 'review' && t.test === q.id);
+        if (tasks.length !== 1 || tasks[0].created !== measured || (tasks[0].state === 'busy') !== (accepted !== undefined)) {
+          bad.push(`испытание ${q.id}: потеряна задача передачи`);
+        }
+      } else if (q.state !== 'done' || accepted === undefined) bad.push(`испытание ${q.id}: неверная передача`);
+    }
     if (q.state === 'run' && !q.inst) bad.push(`испытание ${q.id}: прибор работает, а прибора нет`);
     if ((q.state === 'review' || q.state === 'done') && q.result === undefined) bad.push(`испытание ${q.id}: ${q.state} без результата`);
     if (q.state === 'done' && (q.pass === undefined || !q.checker || q.checker === q.by)) bad.push(`испытание ${q.id}: результат без проверки вторым лицом`);
@@ -505,8 +517,29 @@ function production(db: ContentDb, s: PlantState, bad: string[]) {
   for (const lot of Object.values(s.lots)) if (lot.used !== (used[lot.id] ?? 0)) bad.push(`партия ${lot.id}: израсходовано ${lot.used}, а отвешено в серии ${used[lot.id] ?? 0}`);
   // помещение занято серией — только «занято»; оборудование занято — только серией, которая в этом помещении; помещение
   // линии — серией, которую линия упаковывает (Б1е)
+  for (const line of Object.values(s.lines)) {
+    const stop = line.environment;
+    if (!stop) continue;
+    if (stop.restored === undefined && line.machines.some(m => m.rate !== 0)) bad.push(`линия ${line.id}: выпуск при блокировке`);
+    if (stop.resumed !== undefined && (stop.restored === undefined || stop.resumed < stop.restored)) bad.push(`линия ${line.id}: пуск до контрольного замера`);
+    const dev = stop.dev && s.deviations[stop.dev];
+    if (stop.batch && (!dev || dev.batch !== stop.batch || dev.kind !== 'environment')) bad.push(`линия ${line.id}: нет связи с отклонением среды`);
+  }
   const lineRooms = new Map(planOf(db, s.plan).plant.lines.map(l => [l.id, l.room]));
   for (const room of Object.values(s.rooms)) {
+    const c = room.climate;
+    if (c) {
+      if (c.at > s.t || c.trend.length > 12 || c.trend.at(-1)?.at !== c.at ||
+          c.trend.some((p, i) => i > 0 && p.at <= c.trend[i - 1].at))
+        bad.push(`помещение ${room.id}: нарушена последовательность замеров`);
+      if (c.hold && (c.eco || c.hold.at > s.t || c.hold.due <= c.hold.at))
+        bad.push(`помещение ${room.id}: неверная блокировка среды`);
+      if (c.hold?.dev) {
+        const d = s.deviations[c.hold.dev];
+        if (!d || d.kind !== 'environment' || d.opened !== c.hold.at || d.climate?.restored !== undefined)
+          bad.push(`помещение ${room.id}: потеряна связь с отклонением`);
+      }
+    }
     if ((room.status === 'busy') !== (room.batch !== undefined)) bad.push(`помещение ${room.id}: ${room.status}, серия ${room.batch ?? '—'}`);
     const b = room.batch ? s.batches[room.batch] : undefined;
     const at = b?.status === 'packing' && b.pack?.state === 'running' ? lineRooms.get(b.pack.line) : b?.room;
